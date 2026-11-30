@@ -1,8 +1,8 @@
 {
   "id": "saisie-temps",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "api": 1,
-  "squadron": ">=0.56.0",
+  "squadron": ">=0.71.0",
   "name": {
     "en": "Time sheet",
     "fr": "Saisie de temps"
@@ -84,6 +84,21 @@
           "time",
           "timer"
         ],
+        "action": {
+          "panel.open": "main"
+        }
+      },
+      {
+        "slot": "header.pages",
+        "id": "page",
+        "label": {
+          "en": "Time sheet",
+          "fr": "Saisie de temps"
+        },
+        "hint": {
+          "en": "The week’s entries, the timer and the exports",
+          "fr": "La saisie de la semaine, le chrono et les exports"
+        },
         "action": {
           "panel.open": "main"
         }
