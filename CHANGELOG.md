@@ -1,3 +1,7 @@
+## 0.3.0 · 2026-11-30
+
+- A Time sheet page in the header’s Extensions menu: the whole time sheet without opening an agent, or in its own window with the page’s Window button. Requires Squadron 0.71.0.
+
 ## 0.2.0 · 2026-11-24
 
 - Weekly export › Jira sends the week's time on Jira tickets as worklogs, one per ticket and day; a second send updates or deletes them.

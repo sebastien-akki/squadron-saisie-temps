@@ -1,3 +1,7 @@
+## 0.3.0 · 2026-11-30
+
+- Une page Saisie de temps dans le menu Extensions de l’en-tête : toute la saisie sans ouvrir d’agent, ou dans sa propre fenêtre avec le bouton Fenêtre de la page. Nécessite Squadron 0.71.0.
+
 ## 0.2.0 · 2026-11-24
 
 - Export hebdomadaire › Jira envoie le temps de la semaine passé sur des tickets Jira en worklogs, un par ticket et par jour ; un nouvel envoi les met à jour ou les supprime.
