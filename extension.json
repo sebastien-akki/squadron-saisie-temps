@@ -1,0 +1,152 @@
+{
+  "id": "saisie-temps",
+  "version": "0.2.0",
+  "api": 1,
+  "squadron": ">=0.56.0",
+  "name": {
+    "en": "Time sheet",
+    "fr": "Saisie de temps"
+  },
+  "description": {
+    "en": "Daily time entry with a timer, exported to the Google Sheets timesheet and as Jira worklogs, weekly Slack reports, and the time your agents spent on each subject.",
+    "fr": "Saisie de temps quotidienne avec chrono, exportée vers la timesheet Google Sheets et en worklogs Jira, rapports Slack de la semaine, et le temps passé par vos agents sur chaque sujet."
+  },
+  "logo": "logo.svg",
+  "wasm": "target/wasm32-wasip2/release/saisie_temps.wasm",
+  "permissions": {
+    "network": [
+      "oauth2.googleapis.com",
+      "sheets.googleapis.com",
+      "www.googleapis.com",
+      "slack.com"
+    ],
+    "agents": [
+      "activity"
+    ],
+    "projects": [
+      "read"
+    ]
+  },
+  "contributes": {
+    "panels": [
+      {
+        "id": "main",
+        "title": {
+          "en": "Time sheet",
+          "fr": "Saisie de temps"
+        },
+        "page": "panel/index.html",
+        "window": "floating"
+      }
+    ],
+    "items": [
+      {
+        "slot": "menu.squadron",
+        "id": "open",
+        "label": {
+          "en": "Time sheet",
+          "fr": "Saisie de temps"
+        },
+        "icon": "logo",
+        "action": {
+          "run": "open"
+        }
+      },
+      {
+        "slot": "menu.squadron",
+        "id": "timer",
+        "label": {
+          "en": "Start a timer…",
+          "fr": "Démarrer un chrono…"
+        },
+        "hint": {
+          "en": "Stops and charges the running timer",
+          "fr": "Arrête et impute le chrono en cours"
+        },
+        "icon": "turns",
+        "action": {
+          "run": "timer"
+        }
+      },
+      {
+        "slot": "agent.tools",
+        "id": "panel",
+        "label": {
+          "en": "Time sheet",
+          "fr": "Saisie de temps"
+        },
+        "icon": "logo",
+        "words": [
+          "temps",
+          "saisie",
+          "timesheet",
+          "chrono",
+          "time",
+          "timer"
+        ],
+        "action": {
+          "panel.open": "main"
+        }
+      }
+    ],
+    "accounts": {
+      "label": {
+        "en": "Google client and Jira sites",
+        "fr": "Client Google et sites Jira"
+      },
+      "check": true,
+      "fields": [
+        {
+          "id": "host",
+          "kind": "host",
+          "label": {
+            "en": "Server",
+            "fr": "Serveur"
+          },
+          "hint": {
+            "en": "oauth2.googleapis.com for the Google client, or your Jira site, such as acme.atlassian.net",
+            "fr": "oauth2.googleapis.com pour le client Google, ou votre site Jira, comme acme.atlassian.net"
+          }
+        },
+        {
+          "id": "login",
+          "label": {
+            "en": "Login",
+            "fr": "Identifiant"
+          },
+          "hint": {
+            "en": "Google: the ID of an OAuth client of type Desktop app. Jira: your Atlassian email.",
+            "fr": "Google : l’ID d’un client OAuth de type Application de bureau. Jira : votre e-mail Atlassian."
+          }
+        },
+        {
+          "id": "secret",
+          "kind": "secret",
+          "label": {
+            "en": "Secret",
+            "fr": "Secret"
+          },
+          "hint": {
+            "en": "Google: the client secret. Jira: an API token (not “with scopes”), valid on all your sites.",
+            "fr": "Google : le secret du client. Jira : un jeton d’API (pas « avec des scopes »), valable sur tous vos sites."
+          },
+          "url": "https://id.atlassian.com/manage-profile/security/api-tokens"
+        }
+      ]
+    },
+    "secrets": [
+      {
+        "id": "slack-token",
+        "label": {
+          "en": "Slack user token (xoxp-…)",
+          "fr": "Jeton utilisateur Slack (xoxp-…)"
+        },
+        "hint": {
+          "en": "Your Slack app › OAuth & Permissions › User OAuth Token",
+          "fr": "Votre app Slack › OAuth & Permissions › User OAuth Token"
+        },
+        "url": "https://api.slack.com/apps"
+      }
+    ]
+  }
+}

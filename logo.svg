@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">
+  <rect x="16" y="16" width="480" height="480" rx="110" ry="110" fill="#5b8def"/>
+  <circle cx="256" cy="262" r="150" fill="none" stroke="#ffffff" stroke-width="26"/>
+  <!-- aiguilles -->
+  <line x1="256" y1="262" x2="256" y2="170" stroke="#ffffff" stroke-width="24" stroke-linecap="round"/>
+  <line x1="256" y1="262" x2="324" y2="290" stroke="#ffffff" stroke-width="24" stroke-linecap="round"/>
+  <circle cx="256" cy="262" r="20" fill="#ffffff"/>
+  <!-- bouton du chrono -->
+  <rect x="226" y="74" width="60" height="34" rx="12" fill="#ffffff"/>
+</svg>
