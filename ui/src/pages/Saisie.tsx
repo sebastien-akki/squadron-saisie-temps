@@ -212,16 +212,12 @@ export default function Saisie({
     return [...g.entries()].sort((a, b) => a[0].localeCompare(b[0], 'fr'))
   }, [projects])
 
-  function persist(next: TimeEntry): void {
-    window.api.entries.upsert(next)
-  }
-
   function patch(id: string, fn: (e: TimeEntry) => TimeEntry): void {
     setActiveId(id)
     setEntries((prev) => {
       const next = prev.map((e) => (e.id === id ? fn(e) : e))
       const changed = next.find((e) => e.id === id)
-      if (changed) persist(changed)
+      if (changed) window.api.entries.upsert(changed, prev.find((e) => e.id === id))
       return next
     })
   }

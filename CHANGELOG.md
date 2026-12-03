@@ -1,3 +1,8 @@
+## 0.4.0 · 2026-12-03
+
+- Agents can read a week of your time sheet and, when you ask them, add time to it: a weekday, a project, a subject and a value in the same formats as the panel.
+- A line you edit in the panel now only writes the cells you changed: time added meanwhile by an agent, the timer or a suggestion is kept.
+
 ## 0.3.0 · 2026-11-30
 
 - A Time sheet page in the header’s Extensions menu: the whole time sheet without opening an agent, or in its own window with the page’s Window button. Requires Squadron 0.71.0.

@@ -1,6 +1,6 @@
 {
   "id": "saisie-temps",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "api": 1,
   "squadron": ">=0.71.0",
   "name": {
@@ -101,6 +101,47 @@
         },
         "action": {
           "panel.open": "main"
+        }
+      }
+    ],
+    "tools": [
+      {
+        "name": "week",
+        "description": "Reads one week of the user's time sheet, Monday to Friday: each line's project, subject and time per day, in days, with the day totals. Call it before adding time, to see what is already charged and never count the same time twice.",
+        "input": {
+          "type": "object",
+          "properties": {
+            "date": {
+              "type": "string",
+              "description": "Any day of the week, as YYYY-MM-DD. Leave it out for the current week."
+            }
+          }
+        }
+      },
+      {
+        "name": "add",
+        "description": "Adds time to the user's time sheet, only when the user asks you to: on one weekday, to that week's line of the same project and subject, or to a new line. It adds to what is already there, so read the week first with this extension's week tool. An unknown project returns the list of the time sheet's projects.",
+        "input": {
+          "type": "object",
+          "properties": {
+            "date": {
+              "type": "string",
+              "description": "The day, Monday to Friday, as YYYY-MM-DD."
+            },
+            "project": {
+              "type": "string",
+              "description": "A project of the time sheet: its code, such as UHP.TMA.26, or its name, or a part of its client and name that only one project has."
+            },
+            "subject": {
+              "type": "string",
+              "description": "A Jira key such as RM-2169, or a short label."
+            },
+            "value": {
+              "type": "string",
+              "description": "The time, as in the time sheet panel: a fraction of a day (0,25), a duration (1h30, 45min) or a time range (9h-10h30). A full day at most."
+            }
+          },
+          "required": ["date", "project", "subject", "value"]
         }
       }
     ],

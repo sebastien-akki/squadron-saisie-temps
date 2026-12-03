@@ -16,6 +16,40 @@ pub fn elapsed_to_value(elapsed_ms: f64, hours_per_day: f64, step: f64) -> f64 {
     if rounded > 0.0 { rounded } else { step }
 }
 
+fn number(s: &str, max_len: usize) -> Option<f64> {
+    (!s.is_empty() && s.len() <= max_len && s.bytes().all(|b| b.is_ascii_digit())).then(|| s.parse().ok()).flatten()
+}
+
+fn clock(s: &str) -> Option<f64> {
+    let (h, m) = s.split_once(['h', ':']).unwrap_or((s, ""));
+    let m = if m.is_empty() { 0.0 } else { number(m, 2).filter(|_| m.len() == 2)? };
+    Some(number(h, 2)? * 60.0 + m)
+}
+
+fn minutes(s: &str) -> Option<f64> {
+    let (h, rest) = s.split_once('h').map_or((None, s), |(h, rest)| (Some(h), rest));
+    let (m, unit) = rest.strip_suffix("min").or_else(|| rest.strip_suffix('m')).map_or((rest, false), |m| (m, true));
+    if h.is_none() && !unit {
+        return None;
+    }
+    let h = h.map_or(Some(0.0), |h| number(h, 9))?;
+    let m = if m.is_empty() { 0.0 } else { number(m, 9)? };
+    Some(h * 60.0 + m)
+}
+
+// Same rules as parseDayInput in ui/src/shared/timer.ts: a fraction of a day, a duration or a time range.
+pub fn parse_day_input(raw: &str, hours_per_day: f64, step: f64) -> f64 {
+    let s: String = raw.trim().to_lowercase().chars().filter(|c| !c.is_whitespace()).collect();
+    let to_day = |minutes: f64| if minutes > 0.0 { elapsed_to_value(minutes * 60_000.0, hours_per_day, step) } else { 0.0 };
+    if let Some((from, to)) = s.split_once('-').and_then(|(a, b)| Some((clock(a)?, clock(b)?))) {
+        return to_day(to - from);
+    }
+    if let Some(m) = minutes(&s) {
+        return to_day(m);
+    }
+    s.replace(',', ".").parse::<f64>().ok().filter(|v| v.is_finite() && *v > 0.0).unwrap_or(0.0)
+}
+
 pub fn fr_number(value: f64) -> String {
     if !value.is_finite() {
         return "0".into();
@@ -131,6 +165,31 @@ mod tests {
         assert_eq!(elapsed_to_value(3_600_000.0, 8.0, STEP), 0.125);
         assert_eq!(elapsed_to_value(60_000.0, 8.0, STEP), STEP);
         assert_eq!(elapsed_to_value(0.0, 8.0, STEP), 0.0);
+    }
+
+    #[test]
+    fn day_inputs_like_the_panel() {
+        let cases = [
+            ("0,25", 0.25),
+            ("0.05", 0.05),
+            ("0,0125", 0.0125),
+            ("1h", 0.125),
+            ("1h30", 0.1875),
+            ("45min", 0.1),
+            ("2h 15", 0.2875),
+            ("2h15min", 0.2875),
+            ("9h-10h30", 0.1875),
+            ("9:00-10:30", 0.1875),
+            ("14-18", 0.5),
+            ("10h-9h", 0.0),
+            ("", 0.0),
+            ("abc", 0.0),
+            ("-0,5", 0.0),
+            ("inf", 0.0),
+        ];
+        for (input, want) in cases {
+            assert_eq!(parse_day_input(input, 8.0, STEP), want, "{input}");
+        }
     }
 
     #[test]
