@@ -1,3 +1,8 @@
+## 0.4.0 · 2026-12-03
+
+- Vos agents peuvent lire une semaine de votre saisie et, quand vous le leur demandez, y ajouter du temps : un jour de semaine, un projet, un sujet et une valeur aux mêmes formats que le panneau.
+- Une ligne modifiée dans le panneau n’écrit plus que les cellules changées : le temps ajouté entre-temps par un agent, le chrono ou une suggestion est conservé.
+
 ## 0.3.0 · 2026-11-30
 
 - Une page Saisie de temps dans le menu Extensions de l’en-tête : toute la saisie sans ouvrir d’agent, ou dans sa propre fenêtre avec le bouton Fenêtre de la page. Nécessite Squadron 0.71.0.

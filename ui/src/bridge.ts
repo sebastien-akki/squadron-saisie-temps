@@ -90,7 +90,9 @@ const api = {
   entries: {
     get: (weekStart?: string) => call<TimeEntry[]>('entries.get', ...(weekStart ? [weekStart] : [])),
     range: (fromWeek: string, toWeek: string) => call<TimeEntry[]>('entries.range', fromWeek, toWeek),
-    upsert: (entry: TimeEntry) => call<TimeEntry>('entries.upsert', entry),
+    upsert: (entry: TimeEntry, base?: TimeEntry) => call<TimeEntry>('entries.upsert', entry, base ?? null),
+    add: (weekStart: string, projectCode: string, subject: string, days: number[]) =>
+      call<void>('entries.add', weekStart, projectCode, subject, days),
     delete: (id: string) => call<void>('entries.delete', id)
   },
   timesheet: {

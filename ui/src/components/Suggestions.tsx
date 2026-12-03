@@ -1,21 +1,13 @@
 import { useEffect, useState } from 'react'
-import type { AppConfig, ProjectRef, TimeEntry, WeekDays } from '@shared/types'
+import type { AppConfig, ProjectRef, TimeEntry } from '@shared/types'
 import { DAY_LABELS, toISODate, weekDates } from '@shared/dates'
 import { formatNumber } from '@shared/format'
 import { L, lang } from '@shared/i18n'
-import { elapsedToValue, roundToStep } from '@shared/timer'
+import { elapsedToValue } from '@shared/timer'
 import type { CalendarEvent, SquadronWeek } from '../bridge'
 
 export function uid(): string {
   return globalThis.crypto?.randomUUID?.() ?? `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`
-}
-
-export async function addToWeek(weekStart: string, entries: TimeEntry[], projectCode: string, subject: string, days: number[], step: number): Promise<void> {
-  const line = entries.find((e) => e.weekStart === weekStart && e.projectCode === projectCode && e.subject === subject)
-  const next: TimeEntry = line
-    ? { ...line, days: line.days.map((v, i) => (days[i] > 0 ? roundToStep(v + days[i], step) : v)) as WeekDays }
-    : { id: uid(), weekStart, projectCode, subject, days: [...days] as WeekDays }
-  await window.api.entries.upsert(next)
 }
 
 function dayCells(days: number[]): JSX.Element[] {
@@ -156,7 +148,7 @@ export function Suggestions({
                     <button
                       disabled={!code}
                       onClick={async () => {
-                        await addToWeek(weekStart, entries, code, m.title, days, step)
+                        await window.api.entries.add(weekStart, code, m.title, days)
                         onChanged()
                       }}
                     >

@@ -7,6 +7,7 @@ The desktop time sheet app, rewritten as a Squadron extension: daily entries wit
 - **Open it** from the Squadron menu (**Time sheet**) or an agent's toolbar. It opens in its own window.
 - **Entries**: the week's lines by project and subject. A day takes a fraction (`0,25`), a duration (`1h30`, `45min`) or a time range (`9h-10h30`). **To charge this week** proposes the time of your Squadron agents and, on demand, your Google Calendar meetings: nothing is charged until you click **Add**.
 - **Timer**: start it in Entries, or from the Squadron menu (**Start a timer…**). The same menu entry then stops it and charges its time to today.
+- **Agents** read a week (tool `week`) and, when you ask them, add time (tool `add`): a weekday, a project of the timesheet (its code or name), a subject and a value in the panel's formats. It adds to the line of the same project and subject. An open panel reloads its week, and saving a line there only writes the cells you changed.
 - **Month**: the month's calendar of daily totals and its summary by project and subject.
 - **Weekly export** and **Timesheet import**: as in the desktop app. An option in Settings writes the timesheet every Friday at the hour you choose.
 - **Weekly export › Jira**: each line whose subject is a Jira key (`RM-2169`) becomes one worklog per day, at 9:00, with a day worth the hours per day of Settings. A second send updates the worklogs it made, and deletes those of a day you emptied. The site of each key is the first of your Jira sites that can read the ticket.

@@ -12,6 +12,7 @@ mod jira;
 mod model;
 mod sheets;
 mod slack;
+mod tools;
 
 use model::{AppConfig, Referentiel, TimeEntry, TimerState, TimerStopResult};
 use serde::Serialize;
@@ -109,19 +110,43 @@ fn all_entries() -> Vec<TimeEntry> {
     years().iter().flat_map(|y| year_entries(y)).collect()
 }
 
-fn upsert(entry: TimeEntry) -> Result<TimeEntry, String> {
+fn upsert(entry: TimeEntry, base: Option<TimeEntry>) -> Result<TimeEntry, String> {
     if dates::parse(&entry.week_start).is_none() {
         let week = &entry.week_start;
         return Err(t!("Semaine invalide : {week}.", "Invalid week: {week}."));
     }
     let y = year(&entry.week_start);
     let mut list = year_entries(&y);
-    match list.iter_mut().find(|e| e.id == entry.id) {
-        Some(e) => *e = entry.clone(),
-        None => list.push(entry.clone()),
-    }
+    let saved = save_row(&mut list, entry, base.as_ref());
     save_year(&y, &list)?;
-    Ok(entry)
+    Ok(saved)
+}
+
+// `base` is the row as the panel loaded it: only what the panel changed since overwrites a tool's, the timer's or a suggestion's write.
+fn save_row(list: &mut Vec<TimeEntry>, next: TimeEntry, base: Option<&TimeEntry>) -> TimeEntry {
+    let Some(stored) = list.iter_mut().find(|e| e.id == next.id) else {
+        list.push(next.clone());
+        return next;
+    };
+    let Some(base) = base else {
+        *stored = next;
+        return stored.clone();
+    };
+    if next.project_code != base.project_code {
+        stored.project_code = next.project_code;
+    }
+    if next.subject != base.subject {
+        stored.subject = next.subject;
+    }
+    if next.chiffrage_for_project_code != base.chiffrage_for_project_code {
+        stored.chiffrage_for_project_code = next.chiffrage_for_project_code;
+    }
+    for d in 0..5 {
+        if next.days[d] != base.days[d] {
+            stored.days[d] = next.days[d];
+        }
+    }
+    stored.clone()
 }
 
 fn delete(id: &str) -> Result<(), String> {
@@ -145,25 +170,78 @@ fn replace_week(week: &str, entries: Vec<TimeEntry>) -> Result<usize, String> {
     Ok(count)
 }
 
-fn add_days(week: &str, project: &str, subject: &str, days: [f64; 5], step: f64) -> Result<bool, String> {
-    let y = year(week);
-    let mut list = year_entries(&y);
-    let merged = match list.iter_mut().find(|e| e.week_start == week && e.project_code == project && e.subject == subject) {
+fn same_line(e: &TimeEntry, week: &str, project: &str, subject: &str) -> bool {
+    e.week_start == week && e.project_code == project && e.subject.trim().to_lowercase() == subject.trim().to_lowercase()
+}
+
+fn add_to(list: &mut Vec<TimeEntry>, week: &str, project: &str, subject: &str, days: [f64; 5], step: f64) -> (TimeEntry, bool) {
+    match list.iter_mut().find(|e| same_line(e, week, project, subject)) {
         Some(e) => {
             for d in 0..5 {
                 if days[d] > 0.0 {
                     e.days[d] = format::round_to_step(e.days[d] + days[d], step);
                 }
             }
-            true
+            (e.clone(), true)
         }
         None => {
-            list.push(TimeEntry { id: new_id(), week_start: week.into(), project_code: project.into(), subject: subject.into(), chiffrage_for_project_code: None, days });
-            false
+            let e = TimeEntry { id: new_id(), week_start: week.into(), project_code: project.into(), subject: subject.into(), chiffrage_for_project_code: None, days };
+            list.push(e.clone());
+            (e, false)
         }
-    };
+    }
+}
+
+fn add_days(week: &str, project: &str, subject: &str, days: [f64; 5], step: f64) -> Result<(TimeEntry, bool), String> {
+    let y = year(week);
+    let mut list = year_entries(&y);
+    let added = add_to(&mut list, week, project, subject, days, step);
     save_year(&y, &list)?;
-    Ok(merged)
+    Ok(added)
+}
+
+fn add_tool(input: &Value) -> Result<String, String> {
+    let field = |k: &str| match &input[k] {
+        Value::String(s) => s.trim().to_string(),
+        Value::Number(n) => n.to_string(),
+        _ => String::new(),
+    };
+    let date = field("date");
+    let day = tools::day(&date)?;
+    let index = dates::weekday(day);
+    if index > 4 {
+        return Err(format!("{date} is a {}: the time sheet only has Monday to Friday.", if index == 5 { "Saturday" } else { "Sunday" }));
+    }
+    let projects = referentiel().projects;
+    let project = tools::find_project(&projects, &field("project"))?;
+    let subject = field("subject");
+    if subject.is_empty() {
+        return Err("Give the subject: a Jira key such as RM-2169, or a short label.".into());
+    }
+    let subject = format::jira_key(&subject).unwrap_or(subject);
+    let c = config();
+    let step = if c.min_step > 0.0 { c.min_step } else { format::STEP };
+    let raw = field("value");
+    let value = format::round_to_step(format::parse_day_input(&raw, c.hours_per_day, step), step);
+    if !(value > 0.0 && value <= 1.0) {
+        return Err(format!("“{raw}” is not a time for one day of one line: give a fraction of a day (0,25), a duration (1h30, 45min) or a time range (9h-10h30), a full day at most."));
+    }
+    let week = dates::iso(dates::monday_of(day));
+    let mut days = [0.0; 5];
+    days[index] = value;
+    let (line, merged) = add_days(&week, &project.project_code, &subject, days, step)?;
+    refresh();
+    let total: f64 = week_entries(&week).iter().map(|e| e.days[index]).sum();
+    let over = if total > 1.0 + 1e-9 { ", more than a full day" } else { "" };
+    Ok(format!(
+        "Added {} day on {} {date} to {}, subject {subject}, {}. The line now holds: {}. Total of {date}: {}{over}.",
+        format::fr_number(value),
+        tools::DAYS[index],
+        tools::label(project),
+        if merged { "on its existing line" } else { "on a new line" },
+        tools::days_text(&line.days),
+        format::fr_number(total),
+    ))
 }
 
 fn timer() -> Option<TimerState> {
@@ -211,7 +289,7 @@ fn stop_timer() -> Result<Option<TimerStopResult>, String> {
     let day_index = dates::weekday(day).min(4);
     let mut days = [0.0; 5];
     days[day_index] = value;
-    let merged = add_days(&week, &t.project_code, &t.subject, days, c.min_step)?;
+    let (_, merged) = add_days(&week, &t.project_code, &t.subject, days, c.min_step)?;
     cancel_timer();
     Ok(Some(TimerStopResult { value, day_index, week_start: week, weekend, project_code: t.project_code, subject: t.subject, merged, capped }))
 }
@@ -321,7 +399,12 @@ fn call(method: &str, args: &[Value], agent: Option<&Agent>) -> Result<Value, St
             let (from, until) = (text(args, 0), text(args, 1));
             to(&all_entries().into_iter().filter(|e| e.week_start >= from && e.week_start <= until).collect::<Vec<_>>())
         }
-        "entries.upsert" => to(&upsert(arg(args, 0)?)?),
+        "entries.upsert" => to(&upsert(arg(args, 0)?, arg(args, 1)?)?),
+        "entries.add" => {
+            add_days(&text(args, 0), &text(args, 1), &text(args, 2), arg(args, 3)?, config().min_step)?;
+            refresh();
+            Value::Null
+        }
         "entries.delete" => {
             delete(&text(args, 0))?;
             Value::Null
@@ -561,9 +644,75 @@ impl Extension for SaisieTemps {
         }
     }
 
+    fn call_tool(name: String, input: String, _agent: Option<Agent>) -> Result<String, String> {
+        let input: Value = serde_json::from_str(&input).unwrap_or_default();
+        match name.as_str() {
+            "add" => add_tool(&input),
+            "week" => {
+                let date = input["date"].as_str().unwrap_or_default().trim();
+                let day = if date.is_empty() { today() } else { tools::day(date)? };
+                let week = dates::iso(dates::monday_of(day));
+                Ok(tools::week_text(&week, &week_entries(&week), &referentiel().projects))
+            }
+            _ => Err(format!("Unknown tool {name}.")),
+        }
+    }
+
     fn check_account(account: Account) -> Result<String, String> {
         if google::field(&account, "host") == google::HOST { google::check(&account) } else { jira::check(&account) }
     }
 }
 
 squadron_extension!(SaisieTemps);
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use format::STEP;
+
+    const WEEK: &str = "2026-11-30";
+
+    fn row(id: &str, subject: &str, days: [f64; 5]) -> TimeEntry {
+        TimeEntry { id: id.into(), week_start: WEEK.into(), project_code: "UHP.TMA.26".into(), subject: subject.into(), chiffrage_for_project_code: None, days }
+    }
+
+    #[test]
+    fn a_stale_panel_row_never_undoes_what_a_tool_added() {
+        let mut stored = vec![row("a", "UDM-1183", [0.25, 0.0, 0.0, 0.0, 0.0])];
+        let in_panel = stored[0].clone();
+
+        let (_, merged) = add_to(&mut stored, WEEK, "UHP.TMA.26", "udm-1183", [0.0, 0.0, 0.0, 0.0125, 0.0], STEP);
+        assert!(merged);
+
+        let edited = TimeEntry { days: [0.5, 0.0, 0.0, 0.0, 0.0], ..in_panel.clone() };
+        for _ in 0..2 {
+            save_row(&mut stored, edited.clone(), Some(&in_panel));
+        }
+        assert_eq!(stored, [row("a", "UDM-1183", [0.5, 0.0, 0.0, 0.0125, 0.0])]);
+
+        let renamed = TimeEntry { subject: "UDM-1190".into(), ..in_panel.clone() };
+        save_row(&mut stored, renamed, Some(&in_panel));
+        assert_eq!(stored, [row("a", "UDM-1190", [0.5, 0.0, 0.0, 0.0125, 0.0])]);
+    }
+
+    #[test]
+    fn a_row_saved_without_its_base_replaces_the_stored_one() {
+        let mut stored = vec![row("a", "UDM-1183", [0.25, 0.0, 0.0, 0.0125, 0.0])];
+        save_row(&mut stored, row("a", "UDM-1183", [0.25, 0.0, 0.0, 0.0, 0.0]), None);
+        save_row(&mut stored, row("b", "UDM-1184", [0.0, 0.1, 0.0, 0.0, 0.0]), None);
+        assert_eq!(stored, [row("a", "UDM-1183", [0.25, 0.0, 0.0, 0.0, 0.0]), row("b", "UDM-1184", [0.0, 0.1, 0.0, 0.0, 0.0])]);
+    }
+
+    #[test]
+    fn adding_twice_to_a_subject_keeps_one_line() {
+        let mut stored = vec![];
+        let (first, merged) = add_to(&mut stored, WEEK, "UHP.TMA.26", "UDM-1185", [0.0, 0.0, 0.0, 0.0125, 0.0], STEP);
+        assert!(!merged);
+        let (second, merged) = add_to(&mut stored, WEEK, "UHP.TMA.26", " udm-1185 ", [0.0, 0.0, 0.0, 0.0125, 0.0], STEP);
+        assert!(merged);
+        assert_eq!((stored.len(), second.id, second.days), (1, first.id, [0.0, 0.0, 0.0, 0.025, 0.0]));
+        add_to(&mut stored, "2026-12-07", "UHP.TMA.26", "UDM-1185", [0.0125, 0.0, 0.0, 0.0, 0.0], STEP);
+        add_to(&mut stored, WEEK, "RWM.KME.26", "UDM-1185", [0.0125, 0.0, 0.0, 0.0, 0.0], STEP);
+        assert_eq!(stored.len(), 3);
+    }
+}
