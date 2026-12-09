@@ -48,7 +48,7 @@ fn config() -> AppConfig {
 }
 
 fn referentiel() -> Referentiel {
-    get("referentiel").unwrap_or_else(|| Referentiel { fetched_at: None, projects: model::seed_projects() })
+    get("referentiel").unwrap_or_default()
 }
 
 // The WebAssembly has no time zone: the panel gives its offset with each call.
@@ -62,10 +62,19 @@ fn today() -> i64 {
 
 thread_local! {
     static COUNTER: Cell<u64> = const { Cell::new(0) };
-    static EN: Cell<bool> = const { Cell::new(false) };
 }
 
-// The panel gives its language with each call; the state keeps it for notifications sent while it is closed.
+#[cfg(not(test))]
+pub fn en() -> bool {
+    host::lang() != "fr"
+}
+
+#[cfg(test)]
+thread_local! {
+    pub static EN: Cell<bool> = const { Cell::new(false) };
+}
+
+#[cfg(test)]
 pub fn en() -> bool {
     EN.with(Cell::get)
 }
@@ -356,13 +365,14 @@ fn auto_export() {
     }
 }
 
-fn google_account() -> Result<Account, String> {
-    google::account().ok_or_else(|| {
-        t!(
-            "Ajoutez d’abord votre client Google dans Réglages › Extensions › Saisie de temps : serveur oauth2.googleapis.com, avec l’ID et le secret du client OAuth.",
-            "First add your Google client in Settings › Extensions › Time sheet: server oauth2.googleapis.com, with the OAuth client’s ID and secret."
-        )
-    })
+fn slack_posted(week: &str) -> BTreeMap<String, Vec<String>> {
+    let posts: BTreeMap<String, slack::Posts> = get("slack-posts").unwrap_or_default();
+    posts.get(week).cloned().unwrap_or_default().into_iter().map(|(dest, refs)| (dest, refs.into_keys().collect())).collect()
+}
+
+fn jira_items(week: &str) -> Vec<jira::Item> {
+    let sent: BTreeMap<String, jira::Sent> = get("jira-sent").unwrap_or_default();
+    jira::plan(&week_entries(week), week, &sent, config().hours_per_day)
 }
 
 fn call(method: &str, args: &[Value], agent: Option<&Agent>) -> Result<Value, String> {
@@ -380,16 +390,21 @@ fn call(method: &str, args: &[Value], agent: Option<&Agent>) -> Result<Value, St
             to(&r)
         }
         "google.status" => google::status(),
-        "google.authUrl" => json!(google::auth_url(&google_account()?)),
-        "google.connect" => {
-            let saved = google::connect(&google_account()?, &text(args, 0), now())?;
-            put("google", &saved)?;
-            google::status()
+        "google.signIn" => google::sign_in()?,
+        "google.disconnect" => google::disconnect(),
+        "app.openAccount" => {
+            let prefill = if google::account().is_some() { json!({}) } else { json!({ "host": google::HOST }) };
+            json!({ "form": host::open_account(None, &prefill.to_string())? })
         }
-        "google.disconnect" => {
-            host::state_set("google", None);
-            google::forget();
-            google::status()
+        "export.status" => {
+            let week = text(args, 0);
+            let jira = jira_items(&week);
+            json!({
+                "timesheet": if week_entries(&week).is_empty() { Value::Null } else { json!(writes().contains_key(&week)) },
+                "slack": slack_posted(&week),
+                "jiraTotal": jira.len(),
+                "jiraTodo": jira.iter().filter(|i| i.status != "sent").count(),
+            })
         }
         "entries.get" => match args.first().and_then(Value::as_str) {
             Some(week) => to(&week_entries(week)),
@@ -418,11 +433,7 @@ fn call(method: &str, args: &[Value], agent: Option<&Agent>) -> Result<Value, St
             let (written, cleared) = write_week(&text(args, 0))?;
             json!({ "written": written, "cleared": cleared })
         }
-        "jira.prepare" => {
-            let week = text(args, 0);
-            let sent: BTreeMap<String, jira::Sent> = get("jira-sent").unwrap_or_default();
-            json!({ "items": jira::plan(&week_entries(&week), &week, &sent, config().hours_per_day), "accounts": jira::accounts().len(), "hoursPerDay": config().hours_per_day })
-        }
+        "jira.prepare" => json!({ "items": jira_items(&text(args, 0)), "accounts": jira::accounts().len(), "hoursPerDay": config().hours_per_day }),
         "jira.send" => {
             let week = text(args, 0);
             let mut sent: BTreeMap<String, jira::Sent> = get("jira-sent").unwrap_or_default();
@@ -451,11 +462,7 @@ fn call(method: &str, args: &[Value], agent: Option<&Agent>) -> Result<Value, St
             })?;
             json!({ "posted": r.posted, "updated": r.updated, "channels": r.channels, "errors": r.errors })
         }
-        "slack.posted" => {
-            let posts: BTreeMap<String, slack::Posts> = get("slack-posts").unwrap_or_default();
-            let week = posts.get(&text(args, 0)).cloned().unwrap_or_default();
-            to(&week.into_iter().map(|(dest, refs)| (dest, refs.into_keys().collect::<Vec<_>>())).collect::<BTreeMap<_, _>>())
-        }
+        "slack.posted" => to(&slack_posted(&text(args, 0))),
         "slack.testToken" => slack::test_token()?,
         "slack.testRecipient" => slack::test_recipient(&text(args, 0))?,
         "timer.get" => to(&timer()),
@@ -548,12 +555,6 @@ fn migrate(data: Value) -> Result<Value, String> {
         put("timer", &t)?;
         show_timer();
     }
-    let refresh_token = meta["google"]["tokens"]["refresh_token"].as_str().unwrap_or_default();
-    if !refresh_token.is_empty() {
-        let email = meta["google"]["email"].as_str().map(String::from);
-        put("google", &google::Saved { refresh_token: refresh_token.into(), email })?;
-        google::forget();
-    }
     let mut entries: Vec<TimeEntry> = vec![];
     for file in data["entries"].as_array().into_iter().flatten().chain(meta.get("entries")) {
         let list: Vec<TimeEntry> = serde_json::from_value(file.clone()).map_err(|e| t!("Saisies illisibles : {e}", "Unreadable entries: {e}"))?;
@@ -569,14 +570,15 @@ fn migrate(data: Value) -> Result<Value, String> {
         save_year(&y, &kept)?;
     }
     refresh();
-    Ok(json!({ "entries": entries.len(), "slackToken": had_token, "google": !refresh_token.is_empty() }))
+    Ok(json!({ "entries": entries.len(), "slackToken": had_token }))
 }
 
 impl Extension for SaisieTemps {
     fn on_event(name: String, agent: Option<Agent>, data: String) {
         match name.as_str() {
             "started" => {
-                EN.with(|e| e.set(get::<String>("lang").as_deref() == Some("en")));
+                host::state_set("lang", None);
+                google::drop_old_token();
                 show_timer();
                 agents::started(now());
                 host::set_timer(60);
@@ -592,18 +594,28 @@ impl Extension for SaisieTemps {
                 google::forget();
                 refresh();
             }
+            "account.form" | "account.authorized" => {
+                let data: Value = serde_json::from_str(&data).unwrap_or_default();
+                let Some(account) = data["account"].as_str() else { return };
+                let done = if !data["error"].is_null() {
+                    Ok(())
+                } else if name == "account.form" {
+                    google::on_form(account)
+                } else {
+                    google::on_authorized(account, now())
+                };
+                if let Err(e) = done {
+                    host::notify("Google", &e);
+                    post(json!({ "type": "event", "to": "*", "action": { "type": "google", "error": e } }));
+                }
+                refresh();
+            }
             "panel.message" => {
                 let data: Value = serde_json::from_str(&data).unwrap_or_default();
                 let m = &data["message"];
                 if let Some(tz) = m["tz"].as_i64().filter(|tz| tz.abs() <= 14 * 60) {
                     if get::<i64>("tz") != Some(tz) {
                         let _ = put("tz", &tz);
-                    }
-                }
-                if let Some(lang) = m["lang"].as_str().filter(|l| *l == "fr" || *l == "en") {
-                    EN.with(|e| e.set(lang == "en"));
-                    if get::<String>("lang").as_deref() != Some(lang) {
-                        let _ = put("lang", &lang);
                     }
                 }
                 if m["type"] != "call" {
@@ -673,46 +685,46 @@ mod tests {
     const WEEK: &str = "2026-11-30";
 
     fn row(id: &str, subject: &str, days: [f64; 5]) -> TimeEntry {
-        TimeEntry { id: id.into(), week_start: WEEK.into(), project_code: "UHP.TMA.26".into(), subject: subject.into(), chiffrage_for_project_code: None, days }
+        TimeEntry { id: id.into(), week_start: WEEK.into(), project_code: "BLE.TMA.25".into(), subject: subject.into(), chiffrage_for_project_code: None, days }
     }
 
     #[test]
     fn a_stale_panel_row_never_undoes_what_a_tool_added() {
-        let mut stored = vec![row("a", "UDM-1183", [0.25, 0.0, 0.0, 0.0, 0.0])];
+        let mut stored = vec![row("a", "BLE-183", [0.25, 0.0, 0.0, 0.0, 0.0])];
         let in_panel = stored[0].clone();
 
-        let (_, merged) = add_to(&mut stored, WEEK, "UHP.TMA.26", "udm-1183", [0.0, 0.0, 0.0, 0.0125, 0.0], STEP);
+        let (_, merged) = add_to(&mut stored, WEEK, "BLE.TMA.25", "ble-183", [0.0, 0.0, 0.0, 0.0125, 0.0], STEP);
         assert!(merged);
 
         let edited = TimeEntry { days: [0.5, 0.0, 0.0, 0.0, 0.0], ..in_panel.clone() };
         for _ in 0..2 {
             save_row(&mut stored, edited.clone(), Some(&in_panel));
         }
-        assert_eq!(stored, [row("a", "UDM-1183", [0.5, 0.0, 0.0, 0.0125, 0.0])]);
+        assert_eq!(stored, [row("a", "BLE-183", [0.5, 0.0, 0.0, 0.0125, 0.0])]);
 
-        let renamed = TimeEntry { subject: "UDM-1190".into(), ..in_panel.clone() };
+        let renamed = TimeEntry { subject: "BLE-190".into(), ..in_panel.clone() };
         save_row(&mut stored, renamed, Some(&in_panel));
-        assert_eq!(stored, [row("a", "UDM-1190", [0.5, 0.0, 0.0, 0.0125, 0.0])]);
+        assert_eq!(stored, [row("a", "BLE-190", [0.5, 0.0, 0.0, 0.0125, 0.0])]);
     }
 
     #[test]
     fn a_row_saved_without_its_base_replaces_the_stored_one() {
-        let mut stored = vec![row("a", "UDM-1183", [0.25, 0.0, 0.0, 0.0125, 0.0])];
-        save_row(&mut stored, row("a", "UDM-1183", [0.25, 0.0, 0.0, 0.0, 0.0]), None);
-        save_row(&mut stored, row("b", "UDM-1184", [0.0, 0.1, 0.0, 0.0, 0.0]), None);
-        assert_eq!(stored, [row("a", "UDM-1183", [0.25, 0.0, 0.0, 0.0, 0.0]), row("b", "UDM-1184", [0.0, 0.1, 0.0, 0.0, 0.0])]);
+        let mut stored = vec![row("a", "BLE-183", [0.25, 0.0, 0.0, 0.0125, 0.0])];
+        save_row(&mut stored, row("a", "BLE-183", [0.25, 0.0, 0.0, 0.0, 0.0]), None);
+        save_row(&mut stored, row("b", "BLE-184", [0.0, 0.1, 0.0, 0.0, 0.0]), None);
+        assert_eq!(stored, [row("a", "BLE-183", [0.25, 0.0, 0.0, 0.0, 0.0]), row("b", "BLE-184", [0.0, 0.1, 0.0, 0.0, 0.0])]);
     }
 
     #[test]
     fn adding_twice_to_a_subject_keeps_one_line() {
         let mut stored = vec![];
-        let (first, merged) = add_to(&mut stored, WEEK, "UHP.TMA.26", "UDM-1185", [0.0, 0.0, 0.0, 0.0125, 0.0], STEP);
+        let (first, merged) = add_to(&mut stored, WEEK, "BLE.TMA.25", "BLE-185", [0.0, 0.0, 0.0, 0.0125, 0.0], STEP);
         assert!(!merged);
-        let (second, merged) = add_to(&mut stored, WEEK, "UHP.TMA.26", " udm-1185 ", [0.0, 0.0, 0.0, 0.0125, 0.0], STEP);
+        let (second, merged) = add_to(&mut stored, WEEK, "BLE.TMA.25", " ble-185 ", [0.0, 0.0, 0.0, 0.0125, 0.0], STEP);
         assert!(merged);
         assert_eq!((stored.len(), second.id, second.days), (1, first.id, [0.0, 0.0, 0.0, 0.025, 0.0]));
-        add_to(&mut stored, "2026-12-07", "UHP.TMA.26", "UDM-1185", [0.0125, 0.0, 0.0, 0.0, 0.0], STEP);
-        add_to(&mut stored, WEEK, "RWM.KME.26", "UDM-1185", [0.0125, 0.0, 0.0, 0.0, 0.0], STEP);
+        add_to(&mut stored, "2026-12-07", "BLE.TMA.25", "BLE-185", [0.0125, 0.0, 0.0, 0.0, 0.0], STEP);
+        add_to(&mut stored, WEEK, "ARP.WEB.25", "BLE-185", [0.0125, 0.0, 0.0, 0.0, 0.0], STEP);
         assert_eq!(stored.len(), 3);
     }
 }

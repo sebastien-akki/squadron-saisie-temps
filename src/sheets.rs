@@ -380,7 +380,7 @@ mod tests {
     use super::*;
 
     fn config() -> AppConfig {
-        AppConfig { grid_start_col: 3, ..AppConfig::default() }
+        AppConfig { grid_start_col: 3, chiffrage_project_code: "LUM.CHI.23".into(), absence_project_codes: vec!["LUM.RTT.22".into()], ..AppConfig::default() }
     }
 
     fn entry(code: &str, subject: &str, days: [f64; 5]) -> TimeEntry {
@@ -389,11 +389,11 @@ mod tests {
 
     fn referentiel() -> Referentiel {
         let p = |client: &str, project: &str, code: &str| ProjectRef { client: client.into(), project: project.into(), project_code: code.into(), ..Default::default() };
-        Referentiel { fetched_at: None, projects: vec![p("Fileas", "TMA", "FIL.TMA.26"), p("Akki", "Chiffrage", "AKK.CHI.23"), p("Period", "Courrèges", "PER.COU.24")] }
+        Referentiel { fetched_at: None, projects: vec![p("Maison Bléo", "TMA", "BLE.TMA.25"), p("Lumen", "Chiffrage", "LUM.CHI.23"), p("Fondation Arpège", "Site Drupal 11", "ARP.WEB.25")] }
     }
 
     fn resolved() -> Resolved {
-        let codes: Vec<Vec<Value>> = vec![vec![json!("code")], vec![json!("FIL.TMA.26")], vec![json!("AKK.CHI.23")], vec![json!("PER.COU.24")]];
+        let codes: Vec<Vec<Value>> = vec![vec![json!("code")], vec![json!("BLE.TMA.25")], vec![json!("LUM.CHI.23")], vec![json!("ARP.WEB.25")]];
         let monday = dates::serial("2026-11-16");
         let row = vec![json!("x"), json!(monday), json!("y"), json!(monday), json!(monday + 1), json!(monday + 2), json!(monday + 3)];
         locate(&codes, &row, &config(), "2026-11-16")
@@ -409,9 +409,9 @@ mod tests {
     #[test]
     fn projects_keep_active_and_absences() {
         let row = |st: &str, client: &str, project: &str, code: &str| vec![json!(""), json!(""), json!(st), json!(client), json!(""), json!(project), json!(code)];
-        let rows = vec![row("en cours", "Fileas", "TMA", "FIL.TMA.26"), row("terminé", "Old", "Old", "OLD.1"), row("", "RTT", "", "AKK.RTT.22"), row("En Cours", "", "", "")];
-        let got = projects_from(&rows, &AppConfig::default());
-        assert_eq!(got.iter().map(|p| p.project_code.as_str()).collect::<Vec<_>>(), ["FIL.TMA.26", "AKK.RTT.22"]);
+        let rows = vec![row("en cours", "Maison Bléo", "TMA", "BLE.TMA.25"), row("terminé", "Old", "Old", "OLD.1"), row("", "RTT", "", "LUM.RTT.22"), row("En Cours", "", "", "")];
+        let got = projects_from(&rows, &config());
+        assert_eq!(got.iter().map(|p| p.project_code.as_str()).collect::<Vec<_>>(), ["BLE.TMA.25", "LUM.RTT.22"]);
         assert_eq!(got[1].client, "Divers / Absences");
         assert_eq!(got[1].project, "RTT");
         assert_eq!(got[1].status, "absence");
@@ -420,25 +420,25 @@ mod tests {
     #[test]
     fn locate_skips_columns_before_the_grid() {
         let r = resolved();
-        assert_eq!(r.row_by_code["PER.COU.24"], 3);
+        assert_eq!(r.row_by_code["ARP.WEB.25"], 3);
         assert_eq!(r.col_by_date["2026-11-16"], 3);
         assert_eq!(r.missing_dates, ["2026-11-20"]);
     }
 
     #[test]
     fn plan_sums_days_notes_and_clears_old_projects() {
-        let entries = [entry("FIL.TMA.26", "RM-1", [0.25, 0.0, 0.0, 0.0, 0.0]), entry("FIL.TMA.26", "", [0.125, 0.5, 0.0, 0.0, 0.0]), entry("NOPE", "x", [0.1, 0.0, 0.0, 0.0, 0.0])];
-        let p = plan(&config(), "2026-11-16", &entries, &referentiel(), &["PER.COU.24".into()], &resolved());
+        let entries = [entry("BLE.TMA.25", "RM-1", [0.25, 0.0, 0.0, 0.0, 0.0]), entry("BLE.TMA.25", "", [0.125, 0.5, 0.0, 0.0, 0.0]), entry("NOPE", "x", [0.1, 0.0, 0.0, 0.0, 0.0])];
+        let p = plan(&config(), "2026-11-16", &entries, &referentiel(), &["ARP.WEB.25".into()], &resolved());
         assert_eq!(p.missing_codes, ["NOPE"]);
         assert_eq!(p.warnings.len(), 1);
-        let monday = p.cells.iter().find(|c| c.project_code == "FIL.TMA.26" && c.day_index == 0).unwrap();
+        let monday = p.cells.iter().find(|c| c.project_code == "BLE.TMA.25" && c.day_index == 0).unwrap();
         assert_eq!((monday.value, monday.a1.as_str(), monday.note.as_str()), (0.375, "D2", "RM-1 => 0,25\n(sans sujet) => 0,125"));
         assert_eq!(p.cells.iter().filter(|c| c.clearing).count(), 4);
         assert_eq!(p.cells.len(), 8);
-        assert_eq!(p.cells[0].client_label, "Fileas");
+        assert_eq!(monday.client_label, "Maison Bléo");
         let (reqs, written, cleared) = requests(&p, &resolved());
         assert_eq!((reqs.len(), written, cleared), (8, 2, 6));
-        assert_eq!(reqs[0]["updateCells"]["start"]["rowIndex"], 1);
+        assert_eq!(reqs[0]["updateCells"]["start"]["rowIndex"], 3);
     }
 
     #[test]

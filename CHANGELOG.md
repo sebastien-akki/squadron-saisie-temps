@@ -1,3 +1,13 @@
+## 0.5.0 · 2026-12-09
+
+- A new layout: tabs on top (Week, Month, Export, Import, Settings), the timer and the five days on the left, the week grouped by project in the middle, what waits to be charged on the right.
+- The week is a grid you fill from the keyboard: arrows, Enter, Ctrl D to duplicate, Ctrl Del to delete then Undo. Select lines to duplicate, move or delete them together.
+- To charge gathers your agents' time and your meetings with their split per day; Add all takes them in one click.
+- A day not at 1, a forgotten timer and a week not sent show in copper, without a window opening over the page.
+- Export shows the last five weeks and what was sent, then one table of what leaves with its preview; Send all writes, posts and sends after a single confirmation.
+- Google sign-in opens your browser and Squadron receives the answer: nothing to paste. Google's access now stays in the system keyring: sign in to Google once more after the update.
+- The panel and the notifications follow Squadron's language. Requires Squadron 0.86.0.
+
 ## 0.4.0 · 2026-12-03
 
 - Agents can read a week of your time sheet and, when you ask them, add time to it: a weekday, a project, a subject and a value in the same formats as the panel.

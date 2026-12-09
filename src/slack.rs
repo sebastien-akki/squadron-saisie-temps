@@ -48,7 +48,7 @@ pub fn build_plan(entries: &[TimeEntry], referentiel: &Referentiel, config: &App
             let target = e.chiffrage_for_project_code.as_deref();
             let target_ref = target.and_then(by_code);
             let (ch_ref, ch_map) = (by_code(chiffrage), mapping(chiffrage));
-            let client = target_ref.or(ch_ref).map_or("Akki".to_string(), |r| r.client.clone());
+            let client = target_ref.or(ch_ref).map_or(chiffrage.to_string(), |r| r.client.clone());
             let label = ch_map.and_then(|m| m.project_label.clone()).or(ch_ref.map(|r| r.project.clone())).unwrap_or("Chiffrage".into());
             let channel = target.and_then(mapping).or(ch_map).map(|m| m.channel_id.clone()).unwrap_or_default();
             (client, chiffrage.to_string(), label, channel)
@@ -291,13 +291,15 @@ mod tests {
 
     fn setup() -> (Referentiel, AppConfig) {
         let p = |client: &str, project: &str, code: &str| ProjectRef { client: client.into(), project: project.into(), project_code: code.into(), ..Default::default() };
-        let referentiel = Referentiel { fetched_at: None, projects: vec![p("FILEAS", "Fileas TMA", "FIL.TMA.26"), p("Akki", "Chiffrage", "AKK.CHI.23"), p("Period", "Courrèges", "PER.COU.24"), p("Divers / Absences", "RTT", "AKK.RTT.22")] };
+        let referentiel = Referentiel { fetched_at: None, projects: vec![p("Maison Bléo", "TMA", "BLE.TMA.25"), p("Lumen", "Chiffrage", "LUM.CHI.23"), p("Fondation Arpège", "Site Drupal 11", "ARP.WEB.25"), p("Divers / Absences", "RTT", "LUM.RTT.22")] };
         let map = |code: &str, channel: &str| ProjectChannelMap { project_code: code.into(), channel_id: channel.into(), ..Default::default() };
         let config = AppConfig {
-            project_channels: vec![map("FIL.TMA.26", "km"), ProjectChannelMap { project_label: Some("Chiffrages".into()), ..map("AKK.CHI.23", "autres") }],
+            project_channels: vec![map("BLE.TMA.25", "km"), ProjectChannelMap { project_label: Some("Chiffrages".into()), ..map("LUM.CHI.23", "autres") }],
             channels: vec![SlackChannelDest { id: "km".into(), recipients: vec!["<#C0123ABC|tma>".into(), "C0123ABC".into(), "U7654321".into()], intro: "Hello {mention}".into() }],
             slack: crate::model::SlackSettings { default_mention: "U1234567".into() },
             absence_channel_id: "autres".into(),
+            chiffrage_project_code: "LUM.CHI.23".into(),
+            absence_project_codes: vec!["LUM.RTT.22".into()],
             ..AppConfig::default()
         };
         (referentiel, config)
@@ -306,22 +308,22 @@ mod tests {
     #[test]
     fn routes_estimates_with_their_project_and_absences_apart() {
         let (r, c) = setup();
-        let entries = [entry("FIL.TMA.26", "RM-12", 0.25, None), entry("FIL.TMA.26", "Réunion", 0.125, None), entry("AKK.CHI.23", "Devis", 0.1, Some("FIL.TMA.26")), entry("PER.COU.24", "x", 0.5, None), entry("AKK.RTT.22", "", 1.0, None), entry("FIL.TMA.26", "RM-12", 0.25, None)];
+        let entries = [entry("BLE.TMA.25", "RM-12", 0.25, None), entry("BLE.TMA.25", "Réunion", 0.125, None), entry("LUM.CHI.23", "Devis", 0.1, Some("BLE.TMA.25")), entry("ARP.WEB.25", "x", 0.5, None), entry("LUM.RTT.22", "", 1.0, None), entry("BLE.TMA.25", "RM-12", 0.25, None)];
         let plan = build_plan(&entries, &r, &c);
-        assert_eq!(plan.unrouted, ["PER.COU.24"]);
+        assert_eq!(plan.unrouted, ["ARP.WEB.25"]);
         let ids: Vec<&str> = plan.messages.iter().map(|m| m.channel_id.as_str()).collect();
         assert_eq!(ids, ["km", "autres"]);
         let km = &plan.messages[0];
         assert_eq!(km.recipients, ["C0123ABC", "U7654321"]);
         assert_eq!(km.intro, "Hello <@U1234567>");
-        assert_eq!(km.text, "Hello <@U1234567>\n\nFILEAS => 0,725\n\nFileas TMA => 0,625\n• Réunion => 0,125\n• RM-12 => 0,5\n\nChiffrages => 0,1\n• Devis => 0,1");
+        assert_eq!(km.text, "Hello <@U1234567>\n\nMaison Bléo => 0,725\n\nTMA => 0,625\n• Réunion => 0,125\n• RM-12 => 0,5\n\nChiffrages => 0,1\n• Devis => 0,1");
         assert_eq!(plan.messages[1].text, "Divers / Absences => 1\n\nRTT => 1\n• (sans sujet) => 1");
     }
 
     #[test]
     fn blocks_follow_slack_rich_text() {
         let (r, c) = setup();
-        let plan = build_plan(&[entry("FIL.TMA.26", "RM-1", 0.5, None)], &r, &c);
+        let plan = build_plan(&[entry("BLE.TMA.25", "RM-1", 0.5, None)], &r, &c);
         let blocks = &plan.messages[0].blocks;
         assert_eq!(blocks[0]["type"], "section");
         assert_eq!(blocks[1]["elements"][0]["elements"][0]["style"]["code"], true);
