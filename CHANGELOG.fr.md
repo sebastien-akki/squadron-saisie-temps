@@ -1,3 +1,13 @@
+## 0.5.0 · 2026-12-09
+
+- Une nouvelle mise en page : des onglets en haut (Semaine, Mois, Export, Import, Réglages), le chrono et les cinq jours à gauche, la semaine regroupée par projet au centre, ce qui attend d’être imputé à droite.
+- La semaine est une grille que vous remplissez au clavier : flèches, Entrée, Ctrl D pour dupliquer, Ctrl Suppr pour supprimer puis Annuler. Sélectionnez des lignes pour les dupliquer, les déplacer ou les supprimer ensemble.
+- À imputer réunit le temps de vos agents et vos réunions avec leur répartition par jour ; Tout ajouter les prend en un clic.
+- Un jour pas à 1, un chrono oublié et une semaine non envoyée s’affichent en cuivre, sans fenêtre qui s’ouvre par-dessus la page.
+- L’export montre les cinq dernières semaines et ce qui est parti, puis une seule table de ce qui part avec son aperçu ; Tout envoyer écrit, publie et envoie après une seule confirmation.
+- La connexion à Google ouvre votre navigateur et Squadron reçoit la réponse : plus rien à coller. L’accès Google reste désormais dans le trousseau du système : reconnectez-vous une fois à Google après la mise à jour.
+- Le panneau et les notifications suivent la langue de Squadron. Nécessite Squadron 0.86.0.
+
 ## 0.4.0 · 2026-12-03
 
 - Vos agents peuvent lire une semaine de votre saisie et, quand vous le leur demandez, y ajouter du temps : un jour de semaine, un projet, un sujet et une valeur aux mêmes formats que le panneau.

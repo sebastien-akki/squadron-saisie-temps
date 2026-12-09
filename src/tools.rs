@@ -63,7 +63,7 @@ pub fn week_text(week: &str, entries: &[TimeEntry], projects: &[ProjectRef]) -> 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::model::seed_projects;
+    use crate::model::sample_projects;
 
     #[test]
     fn dates_are_strict() {
@@ -75,13 +75,13 @@ mod tests {
 
     #[test]
     fn projects_by_code_name_or_unique_part() {
-        let projects = seed_projects();
+        let projects = sample_projects();
         let code = |q: &str| find_project(&projects, q).map(|p| p.project_code.clone());
-        assert_eq!(code("uhp.tma.26").as_deref(), Ok("UHP.TMA.26"));
-        assert_eq!(code("Unique Héritage - TMA 2026").as_deref(), Ok("UHP.TMA.26"));
-        assert_eq!(code("unique héritage").as_deref(), Ok("UHP.TMA.26"));
-        let several = code("Reworld").unwrap_err();
-        assert!(several.contains("several") && several.contains("RWM.KME.26") && several.contains("RWM.SVI.26") && !several.contains("UHP"));
+        assert_eq!(code("ble.tma.25").as_deref(), Ok("BLE.TMA.25"));
+        assert_eq!(code("Maison Bléo - TMA 2025").as_deref(), Ok("BLE.TMA.25"));
+        assert_eq!(code("bléo - tma").as_deref(), Ok("BLE.TMA.25"));
+        let several = code("Transports").unwrap_err();
+        assert!(several.contains("several") && several.contains("TRV.POR.25") && several.contains("TRV.API.26") && !several.contains("BLE"));
         let unknown = code("Nope").unwrap_err();
         assert_eq!(unknown.lines().count(), 1 + projects.len());
         assert!(code("").is_err());
@@ -97,11 +97,11 @@ mod tests {
             chiffrage_for_project_code: None,
             days,
         };
-        let entries = [row("UHP.TMA.26", "UDM-1184", [0.0, 0.0, 0.0, 0.0125, 0.0]), row("UHP.TMA.26", "UDM-1183", [0.25, 0.0, 0.0, 0.0125, 0.0]), row("ZZZ", "", [0.0; 5])];
+        let entries = [row("BLE.TMA.25", "BLE-184", [0.0, 0.0, 0.0, 0.0125, 0.0]), row("BLE.TMA.25", "BLE-183", [0.25, 0.0, 0.0, 0.0125, 0.0]), row("ZZZ", "", [0.0; 5])];
         assert_eq!(
-            week_text("2026-11-30", &entries, &seed_projects()),
+            week_text("2026-11-30", &entries, &sample_projects()),
             "Week from Monday 2026-11-30 to Friday 2026-12-04, in days (1 = a full day):\n\
-             UHP.TMA.26 (Unique Heritage Presse › Unique Héritage - TMA 2026)\n  - UDM-1183: Mon 0,25, Thu 0,0125\n  - UDM-1184: Thu 0,0125\n\
+             BLE.TMA.25 (Maison Bléo › Maison Bléo - TMA 2025)\n  - BLE-183: Mon 0,25, Thu 0,0125\n  - BLE-184: Thu 0,0125\n\
              ZZZ (not among the time sheet's projects)\n  - (no subject): nothing\n\
              Totals: Mon 0,25, Tue 0, Wed 0, Thu 0,025, Fri 0"
         );

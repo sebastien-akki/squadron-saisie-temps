@@ -124,7 +124,7 @@ dependencies = [
 
 [[package]]
 name = "saisie-temps"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "serde",
  "serde_json",
@@ -182,8 +182,8 @@ dependencies = [
 
 [[package]]
 name = "squadron_extension_api"
-version = "1.14.0"
-source = "git+https://github.com/Jgrasp/squadron-extensions#a9a0ed60ffab83a2117b9b153ff9dbdeee075c59"
+version = "1.31.0"
+source = "git+https://github.com/akki-team/squadron?rev=e352b99ebc85e29af7a6dc4ca941cf68131bfc16#e352b99ebc85e29af7a6dc4ca941cf68131bfc16"
 dependencies = [
  "serde",
  "serde_json",

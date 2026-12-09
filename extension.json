@@ -1,8 +1,8 @@
 {
   "id": "saisie-temps",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "api": 1,
-  "squadron": ">=0.71.0",
+  "squadron": ">=0.86.0",
   "name": {
     "en": "Time sheet",
     "fr": "Saisie de temps"
@@ -15,6 +15,7 @@
   "wasm": "target/wasm32-wasip2/release/saisie_temps.wasm",
   "permissions": {
     "network": [
+      "accounts.google.com",
       "oauth2.googleapis.com",
       "sheets.googleapis.com",
       "www.googleapis.com",
@@ -130,7 +131,7 @@
             },
             "project": {
               "type": "string",
-              "description": "A project of the time sheet: its code, such as UHP.TMA.26, or its name, or a part of its client and name that only one project has."
+              "description": "A project of the time sheet: its code, such as BLE.TMA.25, or its name, or a part of its client and name that only one project has."
             },
             "subject": {
               "type": "string",
@@ -184,9 +185,33 @@
           },
           "hint": {
             "en": "Google: the client secret. Jira: an API token (not “with scopes”), valid on all your sites.",
-            "fr": "Google : le secret du client. Jira : un jeton d’API (pas « avec des scopes »), valable sur tous vos sites."
+            "fr": "Google : le secret du client. Jira : un jeton d’API (pas «  avec des scopes  »), valable sur tous vos sites."
           },
           "url": "https://id.atlassian.com/manage-profile/security/api-tokens"
+        },
+        {
+          "id": "code",
+          "kind": "captured",
+          "label": {
+            "en": "Google sign-in",
+            "fr": "Connexion Google"
+          },
+          "group": {
+            "en": "Google client only",
+            "fr": "Client Google seulement"
+          }
+        },
+        {
+          "id": "refresh-token",
+          "kind": "captured",
+          "label": {
+            "en": "Google access",
+            "fr": "Accès Google"
+          },
+          "group": {
+            "en": "Google client only",
+            "fr": "Client Google seulement"
+          }
         }
       ]
     },

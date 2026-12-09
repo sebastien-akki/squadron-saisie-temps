@@ -115,14 +115,14 @@ impl Default for AppConfig {
             header_date_row: 2,
             grid_start_col: 61,
             active_status: "en cours".into(),
-            chiffrage_project_code: "AKK.CHI.23".into(),
+            chiffrage_project_code: String::new(),
             hours_per_day: 8.0,
             min_step: 0.0125,
             timer_prompt_after_hours: 6.0,
             timer_notify_after_hours: 4.0,
             timer_cap_days: 1.0,
             absence_client_label: "Divers / Absences".into(),
-            absence_project_codes: ["AKK.RTT.22", "AKK.VAC.20", "AKK.ARR.23", "AKK.DIV.20"].map(String::from).to_vec(),
+            absence_project_codes: vec![],
             absence_channel_id: String::new(),
             slack: SlackSettings::default(),
             channels: vec![],
@@ -213,7 +213,8 @@ pub struct ImportPlan {
     pub warnings: Vec<String>,
 }
 
-pub fn seed_projects() -> Vec<ProjectRef> {
+#[cfg(test)]
+pub fn sample_projects() -> Vec<ProjectRef> {
     let p = |status: &str, client: &str, project: &str, code: &str| ProjectRef {
         status: status.into(),
         client: client.into(),
@@ -222,28 +223,14 @@ pub fn seed_projects() -> Vec<ProjectRef> {
         project_code: code.into(),
     };
     let on = "en cours";
-    let away = "absence";
-    let misc = "Divers / Absences";
     vec![
-        p(on, "ACS (CNCS)", "Crédit-temps ACS/CNCS", "ACS.CT1.18"),
-        p(on, "Akki", "Chiffrage pour clients (projets en cours)", "AKK.CHI.23"),
-        p(on, "Akki", "Open source AKKI", "AKK.OS1.24"),
-        p(on, "Akki", "IA (interne / externe)", "AKK.IA.2025"),
-        p(on, "C2I Commerce", "TMC 2026", "TMC.TMA.26"),
-        p(on, "FILEAS", "Fileas - indicateur quotidien lot 1", "FIL.DVT.25"),
-        p(on, "FILEAS", "Fileas 2026 (TMA & évolutions)", "FIL.TMA.26"),
-        p(on, "LR Presse", "LR Presse (refonte site Shopify)", "LRP.ESH.26"),
-        p(on, "Period", "Courrèges", "PER.COU.24"),
-        p(on, "Period", "Henri Julien (TMA)", "PER.HJU.25"),
-        p(on, "PFCH LUXE SA", "GBB / Garance : Support & Maintenance", "GBB.TMA.25"),
-        p(on, "Reworld Media Magazines", "Kiosque Mag 2026", "RWM.KME.26"),
-        p(on, "Unique Heritage Presse", "Unique Héritage - TMA 2026", "UHP.TMA.26"),
-        p(on, "Reworld Media Magazines", "Sciences & Vie TMA 2026", "RWM.SVI.26"),
-        p(on, "User Adgents", "Maximo", "USA.MAX.24"),
-        p(away, misc, "RTT", "AKK.RTT.22"),
-        p(away, misc, "Congés", "AKK.VAC.20"),
-        p(away, misc, "Arrêt-maladie", "AKK.ARR.23"),
-        p(away, misc, "Divers", "AKK.DIV.20"),
+        p(on, "Lumen", "Chiffrage", "LUM.CHI.23"),
+        p(on, "Lumen", "Interne", "LUM.INT.20"),
+        p(on, "Maison Bléo", "Boutique Sylius", "BLE.SHO.24"),
+        p(on, "Maison Bléo", "Maison Bléo - TMA 2025", "BLE.TMA.25"),
+        p(on, "Transports Vallée", "Portail clients", "TRV.POR.25"),
+        p(on, "Transports Vallée", "API flotte", "TRV.API.26"),
+        p("absence", "Divers / Absences", "RTT", "LUM.RTT.22"),
     ]
 }
 
@@ -257,7 +244,7 @@ mod tests {
         let config = json!({
             "timesheetUrl": "https://docs.google.com/spreadsheets/d/x", "detailSheetName": "detail",
             "columns": { "status": 3, "client": 4, "clientCode": 5, "project": 6, "projectCode": 7 },
-            "headerDateRow": 2, "gridStartCol": 61, "activeStatus": "en cours", "chiffrageProjectCode": "AKK.CHI.23",
+            "headerDateRow": 2, "gridStartCol": 61, "activeStatus": "en cours", "chiffrageProjectCode": "LUM.CHI.23",
             "slack": { "botToken": "xoxb-not-kept", "defaultMention": "U1" }, "channels": [], "projectChannels": []
         });
         let c: AppConfig = serde_json::from_value(config).unwrap();
