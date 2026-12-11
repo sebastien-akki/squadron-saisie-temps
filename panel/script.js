@@ -442,7 +442,8 @@ app.addEventListener('contextmenu', (ev) => {
   render()
   const first = app.querySelector('.ctx [role=menuitem]'); if (first) first.focus()
 })
-app.addEventListener('scroll', () => { if (st.menu) { st.menu = null; render() } }, true)
+// render() restores scrollTop, which fires scroll events: listening to scroll would close the menu it just opened
+app.addEventListener('wheel', () => { if (st.menu) { st.menu = null; render() } }, { passive: true })
 app.addEventListener('keydown', (ev) => {
   const el = ev.target
   const mod = ev.ctrlKey || ev.metaKey

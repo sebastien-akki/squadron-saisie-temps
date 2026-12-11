@@ -1,3 +1,7 @@
+## 0.6.1 · 2026-12-11
+
+- The right-click menu on a line opens again when the week list or the left column is scrolled; before, it closed as soon as it opened.
+
 ## 0.6.0 · 2026-12-11
 
 - A right click on a line opens its actions: duplicate, same subject with empty days, move to a project, delete. It acts on the selected lines, and selects the clicked line first when it was not.
