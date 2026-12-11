@@ -1,3 +1,7 @@
+## 0.6.1 · 2026-12-11
+
+- Le menu du clic droit sur une ligne s’ouvre de nouveau quand la liste de la semaine ou la colonne de gauche est défilée ; avant, il se refermait aussitôt ouvert.
+
 ## 0.6.0 · 2026-12-11
 
 - Un clic droit sur une ligne ouvre ses actions : dupliquer, même sujet avec jours vides, déplacer vers un projet, supprimer. Il agit sur les lignes sélectionnées, et sélectionne d’abord la ligne cliquée si elle ne l’était pas.
