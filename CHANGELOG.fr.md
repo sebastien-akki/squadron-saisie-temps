@@ -1,3 +1,10 @@
+## 0.6.0 · 2026-12-11
+
+- Un clic droit sur une ligne ouvre ses actions : dupliquer, même sujet avec jours vides, déplacer vers un projet, supprimer. Il agit sur les lignes sélectionnées, et sélectionne d’abord la ligne cliquée si elle ne l’était pas.
+- Les réunions ont leur propre encart dans la colonne de gauche, sur tous les onglets ; les réunions chargées passent en tête de À imputer.
+- Les champs de projet et de chiffrage, la barre Ajouter du temps et les colonnes de droite s’élargissent avec la fenêtre : les noms de projet longs ne sont plus coupés.
+- Le jeton d’accès Google reste désormais lui aussi dans le trousseau du système. Squadron vous demande d’autoriser le compte Google à joindre sheets.googleapis.com et www.googleapis.com.
+
 ## 0.5.0 · 2026-12-09
 
 - Une nouvelle mise en page : des onglets en haut (Semaine, Mois, Export, Import, Réglages), le chrono et les cinq jours à gauche, la semaine regroupée par projet au centre, ce qui attend d’être imputé à droite.

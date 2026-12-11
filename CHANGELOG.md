@@ -1,3 +1,10 @@
+## 0.6.0 · 2026-12-11
+
+- A right click on a line opens its actions: duplicate, same subject with empty days, move to a project, delete. It acts on the selected lines, and selects the clicked line first when it was not.
+- Meetings have their own box in the left column, on every tab; the loaded meetings come first in To charge.
+- The project and estimate fields, the Add time bar and the right-hand columns widen with the window: long project names are no longer cut.
+- Google's access token now stays in the system keyring too. Squadron asks you to allow the Google account to reach sheets.googleapis.com and www.googleapis.com.
+
 ## 0.5.0 · 2026-12-09
 
 - A new layout: tabs on top (Week, Month, Export, Import, Settings), the timer and the five days on the left, the week grouped by project in the middle, what waits to be charged on the right.

@@ -590,10 +590,7 @@ impl Extension for SaisieTemps {
                 host::set_timer(60);
             }
             "agent.status" | "agent.started" | "agent.archived" => agents::status(&data, now()),
-            "accounts.changed" => {
-                google::forget();
-                refresh();
-            }
+            "accounts.changed" => refresh(),
             "account.form" | "account.authorized" => {
                 let data: Value = serde_json::from_str(&data).unwrap_or_default();
                 let Some(account) = data["account"].as_str() else { return };
@@ -602,7 +599,7 @@ impl Extension for SaisieTemps {
                 } else if name == "account.form" {
                     google::on_form(account)
                 } else {
-                    google::on_authorized(account, now())
+                    google::on_authorized(account)
                 };
                 if let Err(e) = done {
                     host::notify("Google", &e);
