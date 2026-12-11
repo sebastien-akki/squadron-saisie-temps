@@ -3,7 +3,7 @@ const app = document.getElementById('app')
 const todayIndex = () => Math.min(4, (new Date().getDay() + 6) % 7)
 const st = {
   view: 'week', week: thisWeek(), day: todayIndex(), projects: [], cfg: null, entries: [], timer: null, stale: false, staleAsked: 0, tProject: '', tSubject: '', timerHint: false,
-  sel: new Set(), bulkProject: '', status: null, undo: null, help: false, pendingFocus: '',
+  sel: new Set(), bulkProject: '', menu: null, status: null, undo: null, help: false, pendingFocus: '',
   agents: null, meetings: null, meetingProject: {}, chargeErr: '', chargeBusy: '', quick: { project: '', subject: '', value: '' },
   exp: null, weeks: [], month: (() => { const d = new Date(); return new Date(d.getFullYear(), d.getMonth(), 1) })(), monthEntries: []
 }
@@ -44,8 +44,10 @@ function render() {
   const key = st.pendingFocus || (document.activeElement && document.activeElement.dataset ? document.activeElement.dataset.focus : '')
   st.pendingFocus = ''
   const keep = ['.side', '.main', '.pane', '.charge', '.xscroll', '.set-body'].map((q) => [q, (app.querySelector(q) || {}).scrollTop || 0])
-  app.innerHTML = `${toolbar()}${st.help ? help() : ''}<div class="body"><aside class="side" aria-label="${t('Timer and days', 'Chrono et jours')}">${nowCard()}${dayList()}</aside><div class="main" id="main">${body()}</div></div>${bottom()}`
+  app.innerHTML = `${toolbar()}${st.help ? help() : ''}<div class="body"><aside class="side" aria-label="${t('Timer and days', 'Chrono et jours')}">${nowCard()}${dayList()}${meetBox()}</aside><div class="main" id="main">${body()}</div></div>${bottom()}${st.menu && st.view === 'week' && st.sel.size ? lineMenu() : ''}`
   keep.forEach(([q, y]) => { const el = app.querySelector(q); if (el) el.scrollTop = y })
+  const m = app.querySelector('.ctx')
+  if (m) { const b = m.getBoundingClientRect(); m.style.left = `${Math.max(4, Math.min(b.left, innerWidth - b.width - 4))}px`; m.style.top = `${Math.max(4, Math.min(b.top, innerHeight - b.height - 4))}px` }
   if (key) { const el = app.querySelector(`[data-focus="${key}"]`); if (el) el.focus() }
 }
 function toolbar() {
@@ -77,6 +79,20 @@ function dayList() {
   return `<section class="wkl" aria-labelledby="wkl-h"><h2 id="wkl-h" class="up">${t('Days', 'Jours')}</h2><ul class="days">${d.map((date, i) => { const s = dayState(totals[i], date); const on = st.day === i; return `<li><button type="button" class="dayb ${s}${on ? ' on' : ''}" data-a="day:${i}" data-i="${i}" aria-pressed="${on}"><span class="dn">${DAYS[i]} <span class="dim">${dayMonth(date)}</span>${date === today() ? `<span class="pill">${t('Today', 'Aujourd’hui')}</span>` : ''}</span><span class="mono dv">${num(totals[i])}</span>${s === 'under' ? `<span class="sr"> ${t('not a full day', 'journée incomplète')}</span>` : s === 'over' ? `<span class="sr"> ${t('more than a day', 'plus d’une journée')}</span>` : ''}<i class="fill" style="width:${Math.min(1, totals[i]) * 100}%"></i></button></li>` }).join('')}</ul>
     <div class="wtot"><span>${t('Week', 'Semaine')}</span><span class="mono"><b>${num(sum(totals))}</b> / 5 ${t('d', 'j')}</span></div></section>`
 }
+function meetBox() {
+  const m = st.meetings
+  const left = m ? m.filter((x) => !x.added).length : 0
+  const status = !m ? t('Your Google Calendar meetings of the week, to charge on the right.', 'Vos réunions Google Calendar de la semaine, à imputer à droite.') : m.length ? t(`${m.length} this week · ${left} to charge`, `${m.length} cette semaine · ${left} à imputer`) : t('No meeting this week.', 'Aucune réunion cette semaine.')
+  return `<section class="meet" aria-labelledby="meet-h"><h2 id="meet-h" class="up">${t('Meetings', 'Réunions')}</h2><p class="dim">${status}</p>${st.chargeErr ? `<p class="err" role="alert">${icon('alert', 12)} ${esc(st.chargeErr)}</p><button type="button" class="ghost sm" data-a="view:settings">${icon('options')}${t('Settings', 'Réglages')}</button>` : ''}${m ? '' : `<button type="button" class="sm wide" data-a="meet-load"${st.chargeBusy ? ' disabled' : ''}>${icon('calendar')}${st.chargeBusy ? t('Loading…', 'Chargement…') : t('Load my meetings', 'Charger mes réunions')}</button>`}</section>`
+}
+function lineMenu() {
+  const one = st.sel.size === 1 && st.entries.find((e) => st.sel.has(e.id))
+  const item = (a, ic, label, cls = '') => `<button type="button" role="menuitem" class="${cls}" data-a="${a}">${icon(ic)}${label}</button>`
+  return `<div class="ctx" role="menu" aria-label="${t('Selected lines', 'Lignes sélectionnées')}" style="left:${st.menu.x}px;top:${st.menu.y}px"><div class="ctx-h">${one ? esc(one.subject || t('Line', 'Ligne')) : t(`${st.sel.size} lines`, `${st.sel.size} lignes`)}</div>
+    ${item('bulk-dup:1', 'copy', t('Duplicate with the times', 'Dupliquer avec les temps'))}${item('bulk-dup:0', 'plus', t('Same subject, empty days', 'Même sujet, jours vides'))}
+    <label class="ctx-move">${icon('jump')}<select data-ctx-move aria-label="${t('Move to project', 'Déplacer vers le projet')}">${projectOptions(st.projects, '', t('Move to project…', 'Déplacer vers le projet…'))}</select></label>
+    <hr/>${item('bulk-del', 'trash', t('Delete', 'Supprimer'), 'danger-text')}</div>`
+}
 function body() {
   if (st.view === 'week') return weekView()
   if (st.view === 'month') return monthView()
@@ -87,7 +103,7 @@ function body() {
 function bottom() {
   if (st.view === 'export' && st.exp && st.exp.week === st.week && st.exp.google) return exportBar()
   if (st.view === 'week' && st.sel.size) {
-    return `<footer class="sb bulk" role="toolbar" aria-label="${t('Selected lines', 'Lignes sélectionnées')}"><b>${t(`${st.sel.size} selected`, `${st.sel.size} sélectionnée(s)`)}</b><button type="button" class="ghost sm" data-a="bulk-dup:1">${icon('copy')}${t('Duplicate', 'Dupliquer')}</button><button type="button" class="ghost sm" data-a="bulk-dup:0">${icon('plus')}${t('Empty copies', 'Copies vides')}</button><select data-bulk="project" aria-label="${t('Move the selected lines to', 'Déplacer les lignes sélectionnées vers')}">${projectOptions(st.projects, st.bulkProject, t('Move to project…', 'Déplacer vers le projet…'))}</select><button type="button" class="ghost sm" data-a="bulk-move"${st.bulkProject ? '' : ' disabled'}>${t('Move', 'Déplacer')}</button><button type="button" class="ghost sm danger-text" data-a="bulk-del">${icon('trash')}${t('Delete', 'Supprimer')}</button><span class="grow"></span><button type="button" class="ghost sm" data-a="sel-none">${t('Clear the selection', 'Vider la sélection')}</button></footer>`
+    return `<footer class="sb bulk" role="toolbar" aria-label="${t('Selected lines', 'Lignes sélectionnées')}"><b>${t(`${st.sel.size} selected`, `${st.sel.size} sélectionnée${st.sel.size > 1 ? 's' : ''}`)}</b><button type="button" class="ghost sm" data-a="bulk-dup:1">${icon('copy')}${t('Duplicate', 'Dupliquer')}</button><button type="button" class="ghost sm" data-a="bulk-dup:0">${icon('plus')}${t('Empty copies', 'Copies vides')}</button><select data-bulk="project" aria-label="${t('Move the selected lines to', 'Déplacer les lignes sélectionnées vers')}">${projectOptions(st.projects, st.bulkProject, t('Move to project…', 'Déplacer vers le projet…'))}</select><button type="button" class="ghost sm" data-a="bulk-move"${st.bulkProject ? '' : ' disabled'}>${t('Move', 'Déplacer')}</button><button type="button" class="ghost sm danger-text" data-a="bulk-del">${icon('trash')}${t('Delete', 'Supprimer')}</button><span class="grow"></span><button type="button" class="ghost sm" data-a="sel-none">${t('Clear the selection', 'Vider la sélection')}</button></footer>`
   }
   const s = st.status
   return `<footer class="sb" role="status">${s ? `<span class="${s.tone}">${s.tone === 'err' ? icon('alert', 12) : s.tone === 'ok' ? icon('check', 12) : ''}${esc(s.text)}</span>${s.action ? `<button type="button" class="ghost sm" data-a="${s.action}">${s.action === 'undo' ? t('Undo', 'Annuler') : t('Close', 'Fermer')}</button>` : ''}` : `<span class="dim">${st.view === 'week' ? t(`${st.entries.length} lines · a day takes 0.25, 1h30, 45min or 9:00-10:30 · <kbd>?</kbd> shortcuts`, `${st.entries.length} lignes · un jour prend 0,25, 1h30, 45min ou 9:00-10:30 · <kbd>?</kbd> raccourcis`) : ''}</span>`}</footer>`
@@ -101,7 +117,7 @@ function weekView() {
   const line = (e) => {
     r++
     const pick = !byCode(e.projectCode)
-    return `<tr class="ln${st.sel.has(e.id) ? ' sel' : ''}">
+    return `<tr class="ln${st.sel.has(e.id) ? ' sel' : ''}" data-id="${esc(e.id)}">
       <td class="ck"><input type="checkbox" data-sel="${esc(e.id)}"${st.sel.has(e.id) ? ' checked' : ''} aria-label="${t('Select', 'Sélectionner')} ${esc(e.subject || t('line', 'la ligne'))}"/></td>
       <td class="sbj"><div>${pick ? `<select class="cell pick" data-line="${esc(e.id)}" data-field="projectCode" data-r="${r}" data-c="0" data-focus="${esc(e.id)}-0" aria-label="${t('Project', 'Projet')}">${projectOptions(st.projects, e.projectCode)}</select>` : ''}<input class="cell" data-line="${esc(e.id)}" data-field="subject" data-r="${r}" data-c="1" data-focus="${esc(e.id)}-1" value="${esc(e.subject)}" placeholder="${t('Subject', 'Sujet')}" aria-label="${t('Subject', 'Sujet')}"/>${isEstimate(e.projectCode) ? `<select class="est" data-line="${esc(e.id)}" data-field="chiffrageForProjectCode" aria-label="${t('Estimate for', 'Chiffrage pour')}">${projectOptions(st.projects, e.chiffrageForProjectCode || '', t('for…', 'pour…'), st.cfg.chiffrageProjectCode)}</select>` : ''}</div></td>
       ${e.days.map((v, i) => `<td class="d c${i}"><input class="cell mono" data-line="${esc(e.id)}" data-field="day" data-day="${i}" data-r="${r}" data-c="${i + 2}" data-focus="${esc(e.id)}-${i + 2}" value="${v ? num(v) : ''}" placeholder="·" aria-label="${esc(e.subject)} ${DAYS[i]}" inputmode="decimal"/></td>`).join('')}
@@ -130,12 +146,9 @@ function charge() {
   const rows = sug.map((s, i) => { const p = byCode(s.projectCode); return item('persona', s.subject, Math.round(s.minutes), esc(p ? p.project : s.projectCode), s.days, `<button type="button" class="sm" data-a="sug-add:${i}" aria-label="${add} ${esc(s.subject)}">${icon('plus')}${add}</button>`) }).join('')
   const mrows = meetings.map((m) => item('calendar', m.title, m.minutes, `${DAYS[m.day]} ${m.start}`, m.days, `<button type="button" class="sm" data-a="meet-add:${esc(m.id)}"${st.meetingProject[m.id] ? '' : ' disabled'} aria-label="${add} ${esc(m.title)}">${icon('plus')}${add}</button>`, `<select data-meeting="${esc(m.id)}" aria-label="${t('Project of', 'Projet de')} ${esc(m.title)}">${projectOptions(st.projects, st.meetingProject[m.id] || '')}</select>`)).join('')
   const un = unmapped.map((u) => `<li class="wrow quiet"><span class="tile">${icon('alert')}</span><div class="wt"><div class="wh"><b>${esc(u.name)}</b><span>${u.minutes} min</span></div><div class="wl"><span class="sub">${t('No timesheet project yet.', 'Pas encore de projet timesheet.')}</span><button type="button" class="ghost sm" data-a="map">${t('Map it', 'L’associer')}</button></div></div></li>`).join('')
-  const load = st.meetings ? (st.meetings.length && !meetings.length ? `<p class="dim pad">${t('Every meeting of the week is charged.', 'Toutes les réunions de la semaine sont imputées.')}</p>` : !st.meetings.length ? `<p class="dim pad">${t('No meeting this week.', 'Aucune réunion cette semaine.')}</p>` : '')
-    : `<div class="pad"><button type="button" class="ghost sm wide" data-a="meet-load"${st.chargeBusy ? ' disabled' : ''}>${icon('calendar')}${st.chargeBusy ? t('Loading…', 'Chargement…') : t('Load my meetings', 'Charger mes réunions')}</button></div>`
   return `<aside class="charge" aria-labelledby="tc"><section class="waitbox${n ? '' : ' idle'}"><header><h2 id="tc" class="up">${t('To charge', 'À imputer')}</h2>${n ? `<span class="count wait">${n}</span>` : ''}<span class="grow"></span>${ready > 1 ? `<button type="button" class="ghost sm" data-a="charge-all">${t(`Add all ${ready}`, `Tout ajouter (${ready})`)}</button>` : ''}</header>
-    <p class="dim lead">${t('Agents’ time and meetings of the week. Nothing is charged until you add it.', 'Temps des agents et réunions de la semaine. Rien n’est imputé tant que vous ne l’ajoutez pas.')}</p>
-    ${st.chargeErr ? `<p class="err pad" role="alert">${icon('alert', 12)} ${esc(st.chargeErr)}</p>` : ''}
-    ${rows || mrows || un ? `<ul class="wlist">${rows}${mrows}${un}</ul>` : `<p class="dim pad">${t('Nothing from your agents this week.', 'Rien de vos agents cette semaine.')}</p>`}${load}</section></aside>`
+    <p class="dim lead">${t('Agents’ time, and the meetings you load on the left. Nothing is charged until you add it.', 'Temps des agents, et réunions chargées à gauche. Rien n’est imputé tant que vous ne l’ajoutez pas.')}</p>
+    ${rows || mrows || un ? `<ul class="wlist">${mrows}${rows}${un}</ul>` : `<p class="dim pad">${t('Nothing to charge this week.', 'Rien à imputer cette semaine.')}</p>`}</section></aside>`
 }
 
 function newExport() { return { week: st.week, google: null, ts: null, slack: null, jira: null, posted: {}, sel: {}, filter: 'all', pending: true, focus: '', confirm: '', busy: '', err: {} } }
@@ -290,6 +303,7 @@ function pickDay(i) {
 }
 async function act(a, el) {
   const [k, x, y] = a.split(':')
+  if (k.startsWith('bulk')) st.menu = null
   switch (k) {
     case 'view':
       st.view = x; st.help = false
@@ -317,8 +331,8 @@ async function act(a, el) {
     case 'undo': { const list = st.undo || []; st.undo = null; for (const e of list) { st.entries.push(e); await call('entries.upsert', e, null) } say(t(`${list.length} line(s) restored.`, `${list.length} ligne(s) rétablie(s).`), 'ok'); return render() }
     case 'add-line': { const e = newLine(); st.pendingFocus = `${e.id}-0`; return render() }
     case 'sel-none': st.sel.clear(); return render()
-    case 'bulk-dup': { const src = st.entries.filter((e) => st.sel.has(e.id)); src.forEach((e) => newLine(e, +x)); say(+x ? t(`${src.length} lines duplicated with their times.`, `${src.length} lignes dupliquées avec leurs temps.`) : t(`${src.length} lines duplicated with empty days.`, `${src.length} lignes dupliquées, jours vides.`), 'ok'); st.sel.clear(); return render() }
-    case 'bulk-move': { const list = st.entries.filter((e) => st.sel.has(e.id)); for (const e of list) { const before = { ...e }; e.projectCode = st.bulkProject; await call('entries.upsert', e, before) } say(t(`${list.length} lines moved to ${byCode(st.bulkProject).project}.`, `${list.length} lignes déplacées vers ${byCode(st.bulkProject).project}.`), 'ok'); st.sel.clear(); st.bulkProject = ''; return render() }
+    case 'bulk-dup': { const src = st.entries.filter((e) => st.sel.has(e.id)); src.forEach((e) => newLine(e, +x)); const n = src.length, one = n === 1; say(+x ? t(one ? 'Line duplicated with its times.' : `${n} lines duplicated with their times.`, one ? 'Ligne dupliquée avec ses temps.' : `${n} lignes dupliquées avec leurs temps.`) : t(one ? 'Line duplicated with empty days.' : `${n} lines duplicated with empty days.`, one ? 'Ligne dupliquée, jours vides.' : `${n} lignes dupliquées, jours vides.`), 'ok'); st.sel.clear(); return render() }
+    case 'bulk-move': { const list = st.entries.filter((e) => st.sel.has(e.id)); for (const e of list) { const before = { ...e }; e.projectCode = st.bulkProject; await call('entries.upsert', e, before) } const to = byCode(st.bulkProject).project, one = list.length === 1; say(t(one ? `Line moved to ${to}.` : `${list.length} lines moved to ${to}.`, one ? `Ligne déplacée vers ${to}.` : `${list.length} lignes déplacées vers ${to}.`), 'ok'); st.sel.clear(); st.bulkProject = ''; return render() }
     case 'bulk-del': return remove([...st.sel])
     case 'sug-add': { const s = st.agents.suggestions[+x]; await call('squadron.apply', st.week, s.projectCode, s.subject, s.days); say(t(`${s.subject} added from your agents’ time.`, `${s.subject} ajouté depuis le temps de vos agents.`), 'ok'); return loadWeek() }
     case 'charge-all': {
@@ -339,7 +353,7 @@ async function act(a, el) {
           return { id: e.id, title: e.summary || t('(no title)', '(sans titre)'), start: time(e.start.dateTime), minutes, day, days }
         }).filter((m) => m.day >= 0)
       } catch (e) { st.chargeErr = /not connected|pas connecté/.test(e.message) ? t('Google is not connected: sign in from Settings.', 'Google n’est pas connecté : connectez-vous depuis Réglages.') : e.message }
-      st.chargeBusy = ''; return render()
+      st.chargeBusy = ''; if (st.meetings) st.view = 'week'; return render()
     case 'meet-add': { const m = st.meetings.find((q) => q.id === a.slice(9)); await call('entries.add', st.week, st.meetingProject[m.id], m.title, m.days); m.added = true; say(t(`${m.title} added on ${DAYS[m.day]}.`, `${m.title} ajouté le ${DAYS[m.day]}.`), 'ok'); return loadWeek() }
     case 'xf': st.exp.filter = x; return render()
     case 'xpending': st.exp.pending = !st.exp.pending; return render()
@@ -360,6 +374,7 @@ async function loadMonth() {
 }
 
 app.addEventListener('click', (ev) => {
+  if (st.menu && !ev.target.closest('.ctx')) { st.menu = null; render() }
   if (/INPUT|SELECT|TEXTAREA|LABEL/.test(ev.target.tagName)) return
   const b = ev.target.closest('button[data-a],button[data-s],tr[data-a]')
   if (!b || b.disabled) return
@@ -401,6 +416,7 @@ app.addEventListener('change', (ev) => {
   if (el.dataset.q) { st.quick[el.dataset.q] = el.value; return render() }
   if (el.dataset.meeting) { st.meetingProject[el.dataset.meeting] = el.value; return render() }
   if (el.dataset.bulk) { st.bulkProject = el.value; return render() }
+  if ('ctxMove' in el.dataset) { st.bulkProject = el.value; return act('bulk-move').catch((e) => { say(e.message, 'err'); render() }) }
   if (el.dataset.rcpt) { const [d, r] = el.dataset.rcpt.split('|'); const l = st.exp.sel[d] || (st.exp.sel[d] = []); st.exp.sel[d] = el.checked ? [...l, r] : l.filter((q) => q !== r); return render() }
   if (el.dataset.sel) {
     if (el.dataset.sel === 'all') st.sel = el.checked ? new Set(st.entries.map((e) => e.id)) : new Set()
@@ -416,9 +432,26 @@ app.addEventListener('input', (ev) => {
   if (el.dataset.q) { const was = !!(st.quick.project && st.quick.subject && st.quick.value); st.quick[el.dataset.q] = el.value; const now = !!(st.quick.project && st.quick.subject && st.quick.value); if (was !== now) { const btn = app.querySelector('.quick button[type=submit]'); if (btn) btn.disabled = !now } }
   if (st.view === 'settings' && el.tagName !== 'SELECT' && el.type !== 'checkbox' && el.type !== 'file') { const was = settings.dirty(); settings.onInput(el); if (!was) render() }
 })
+app.addEventListener('contextmenu', (ev) => {
+  const tr = st.view === 'week' && ev.target.closest('tr.ln')
+  if (!tr) return
+  ev.preventDefault()
+  if (!st.sel.has(tr.dataset.id)) st.sel = new Set([tr.dataset.id])
+  const b = tr.getBoundingClientRect()
+  st.menu = ev.clientX || ev.clientY ? { x: ev.clientX, y: ev.clientY } : { x: b.left + 40, y: b.bottom }
+  render()
+  const first = app.querySelector('.ctx [role=menuitem]'); if (first) first.focus()
+})
+app.addEventListener('scroll', () => { if (st.menu) { st.menu = null; render() } }, true)
 app.addEventListener('keydown', (ev) => {
   const el = ev.target
   const mod = ev.ctrlKey || ev.metaKey
+  if (st.menu) {
+    const items = [...app.querySelectorAll('.ctx [role=menuitem], .ctx select')]
+    if (ev.key === 'Escape') { ev.preventDefault(); st.menu = null; return render() }
+    if ((ev.key === 'ArrowDown' || ev.key === 'ArrowUp') && el.tagName !== 'SELECT') { ev.preventDefault(); const i = items.indexOf(el); items[(i + (ev.key === 'ArrowDown' ? 1 : items.length - 1)) % items.length].focus(); return }
+    if (el.closest('.ctx')) return
+  }
   if (ev.altKey && (ev.key === 'ArrowLeft' || ev.key === 'ArrowRight') && st.view !== 'settings') { ev.preventDefault(); return act(`week:${ev.key === 'ArrowLeft' ? -1 : 1}`, el) }
   if (st.view !== 'week') { if (ev.key === 'Escape' && st.exp && st.exp.confirm) { st.exp.confirm = ''; render() } return }
   if (mod && ev.key === 'Enter') { ev.preventDefault(); return act('add-line', el) }

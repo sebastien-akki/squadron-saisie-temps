@@ -1,6 +1,6 @@
 {
   "id": "saisie-temps",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "api": 1,
   "squadron": ">=0.86.0",
   "name": {
@@ -21,6 +21,12 @@
       "www.googleapis.com",
       "slack.com"
     ],
+    "account-hosts": {
+      "oauth2.googleapis.com": [
+        "sheets.googleapis.com",
+        "www.googleapis.com"
+      ]
+    },
     "agents": [
       "activity"
     ],
@@ -207,6 +213,18 @@
           "label": {
             "en": "Google access",
             "fr": "Accès Google"
+          },
+          "group": {
+            "en": "Google client only",
+            "fr": "Client Google seulement"
+          }
+        },
+        {
+          "id": "access-token",
+          "kind": "captured",
+          "label": {
+            "en": "Google session",
+            "fr": "Session Google"
           },
           "group": {
             "en": "Google client only",

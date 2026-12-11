@@ -6,9 +6,9 @@ The desktop time sheet app, rewritten as a Squadron extension: daily entries wit
 
 - **Open it** from the Squadron menu (**Time sheet**), the header's Extensions menu or an agent's toolbar. It opens in its own window.
 - **Tabs**: Week, Month, Export, Import, Settings, under the week's arrows (Alt ← →). The Export tab shows a copper count when an earlier week still waits to be sent.
-- **Left column**, on every tab: the timer, then the five days with their total and a fill bar. A past day that is not at 1 turns copper, more than a day turns red. Click a day to light its column and add time to it.
-- **Week**: the lines grouped by project, as in the timesheet, with each project's subtotals. A day takes a fraction (`0,25`), a duration (`1h30`, `45min`) or a time range (`9h-10h30`). The keyboard moves between cells (arrows, Enter, Esc, Ctrl Enter for a new line, Ctrl D to duplicate, Ctrl Del to delete then Undo); select lines to duplicate, move or delete them together. **Add time** on top adds to the line of the same project and subject.
-- **To charge**, on the right: the time of your Squadron agents and, on demand, your Google Calendar meetings, with their split per day. Nothing is charged until you click **Add** or **Add all**.
+- **Left column**, on every tab: the timer, the five days with their total and a fill bar, then **Meetings**. A past day that is not at 1 turns copper, more than a day turns red. Click a day to light its column and add time to it. **Load my meetings** reads the week's Google Calendar meetings into To charge.
+- **Week**: the lines grouped by project, as in the timesheet, with each project's subtotals. A day takes a fraction (`0,25`), a duration (`1h30`, `45min`) or a time range (`9h-10h30`). The keyboard moves between cells (arrows, Enter, Esc, Ctrl Enter for a new line, Ctrl D to duplicate, Ctrl Del to delete then Undo); select lines to duplicate, move or delete them together, from the bar at the bottom or with a right click on a line, which selects it first when it was not. **Add time** on top adds to the line of the same project and subject.
+- **To charge**, on the right: your meetings once loaded, then the time of your Squadron agents, with their split per day. Nothing is charged until you click **Add** or **Add all**.
 - **Timer**: start it in the left column, or from the Squadron menu (**Start a timer…**), which then stops it and charges its time to today. A timer older than the limit of Settings turns copper in place.
 - **Agents** read a week (tool `week`) and, when you ask them, add time (tool `add`): a weekday, a project of the timesheet (its code or name), a subject and a value in the panel's formats. It adds to the line of the same project and subject. An open panel reloads its week, and saving a line there only writes the cells you changed.
 - **Month**: the month's calendar of daily totals and its summary by project and subject.
@@ -34,7 +34,8 @@ An agent that works counts; one waiting for you counts 5 minutes at most (Settin
   - `slack.com`: posting or editing the weekly report and testing the token and recipients.
   - each Jira site you add as an account: finding the tickets, and adding, updating or deleting your worklogs.
 - **Agents: activity** and **Projects: read**: the status of every agent and the names of the projects, never their conversations or folders, to measure the time per subject.
-- **Accounts**: the Google client (client id and secret) and your Jira sites (email and API token), and **a Slack secret** (user token `xoxp-…`), kept in the system keyring. Google's sign-in code and refresh token are captured fields of the Google account: Squadron keeps them in the keyring and the extension never reads them. Google's access token, valid one hour, stays in memory and is never saved.
+- **Accounts**: the Google client (client id and secret) and your Jira sites (email and API token), and **a Slack secret** (user token `xoxp-…`), kept in the system keyring. Google's sign-in code, refresh token and access token are captured fields of the Google account: Squadron keeps them in the keyring and the extension never reads them.
+- **Account hosts**: the fields of the account on `oauth2.googleapis.com` also go to `sheets.googleapis.com` and `www.googleapis.com`, where Google's APIs answer, so the access token reaches them without passing through the extension.
 
 Everything else (entries, settings, the agents' activity of the last 6 weeks) is in the extension's storage, 1 MB at most; Settings shows how much is used.
 

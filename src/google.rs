@@ -2,24 +2,19 @@ use crate::dates;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use squadron_extension_api::{Account, Request, host};
-use std::cell::RefCell;
 
 const SCOPES: &str = "https://www.googleapis.com/auth/spreadsheets https://www.googleapis.com/auth/userinfo.email https://www.googleapis.com/auth/calendar.readonly";
 const TOKEN: &str = "https://oauth2.googleapis.com/token";
 pub const HOST: &str = "oauth2.googleapis.com";
 const CODE: &str = "code";
 const REFRESH: &str = "refresh-token";
+const ACCESS: &str = "access-token";
 
 #[derive(Serialize, Deserialize, Default)]
 #[serde(rename_all = "camelCase", default)]
 struct Saved {
     email: Option<String>,
     redirect: Option<String>,
-}
-
-// An account's fields only go to its own host, oauth2.googleapis.com: the access token cannot be a captured field and lives in memory only.
-thread_local! {
-    static ACCESS: RefCell<Option<(String, u64)>> = const { RefCell::new(None) };
 }
 
 pub fn enc(s: &str) -> String {
@@ -55,8 +50,12 @@ pub fn drop_old_token() {
     }
 }
 
+fn has(account: &Account, field: &str) -> bool {
+    host::account_secrets(&account.id).is_ok_and(|s| s.iter().any(|f| f == field))
+}
+
 fn signed_in(account: &Account) -> bool {
-    host::account_secrets(&account.id).is_ok_and(|s| s.iter().any(|f| f == REFRESH))
+    has(account, REFRESH)
 }
 
 fn client_auth(account: &Account) -> (String, String) {
@@ -70,7 +69,7 @@ fn token_request(account: &Account, form: String) -> Result<(u16, Value), String
         headers: vec![("Content-Type".into(), "application/x-www-form-urlencoded".into()), client_auth(account)],
         body: Some(form),
     };
-    let res = host::fetch_capture(&request, &account.id, &[("refresh_token".into(), REFRESH.into())])?;
+    let res = host::fetch_capture(&request, &account.id, &[("refresh_token".into(), REFRESH.into()), ("access_token".into(), ACCESS.into())])?;
     Ok((res.status, serde_json::from_str(&res.body).unwrap_or_default()))
 }
 
@@ -85,17 +84,6 @@ fn token_error(body: &Value) -> String {
         "invalid_grant" => t!("Google refuse l’autorisation : elle a expiré ou a été révoquée. Reconnectez Google.", "Google refuses the authorization: it expired or was revoked. Sign in to Google again."),
         _ => t!("Google : {code} {detail}", "Google: {code} {detail}").trim().to_string(),
     }
-}
-
-fn remember(body: &Value, now: u64) -> Option<String> {
-    let token = body["access_token"].as_str()?.to_string();
-    let expires = now + body["expires_in"].as_u64().unwrap_or(3600) * 1000;
-    ACCESS.with(|a| *a.borrow_mut() = Some((token.clone(), expires)));
-    Some(token)
-}
-
-pub fn forget() {
-    ACCESS.with(|a| *a.borrow_mut() = None);
 }
 
 // No Google account yet: the form opens prefilled, and `account.form` signs in once it is saved.
@@ -121,7 +109,7 @@ pub fn on_form(account_id: &str) -> Result<(), String> {
     }
 }
 
-pub fn on_authorized(account_id: &str, now: u64) -> Result<(), String> {
+pub fn on_authorized(account_id: &str) -> Result<(), String> {
     let account = account().filter(|a| a.id == account_id).ok_or_else(|| t!("Le compte Google a disparu.", "The Google account is gone."))?;
     let redirect = saved().redirect.ok_or_else(|| t!("Connexion Google interrompue : recommencez.", "Google sign-in interrupted: start again."))?;
     let form = format!("grant_type=authorization_code&code={{{{{}.{CODE}}}}}&redirect_uri={}", account.id, enc(&redirect));
@@ -137,7 +125,6 @@ pub fn on_authorized(account_id: &str, now: u64) -> Result<(), String> {
             "Google gave no refresh token: remove the app’s access in myaccount.google.com › Security, then sign in again."
         ));
     }
-    remember(&body, now);
     let email = get("https://www.googleapis.com/oauth2/v2/userinfo").ok().and_then(|u| u["email"].as_str().map(String::from));
     save(&Saved { email, redirect: None });
     Ok(())
@@ -146,8 +133,8 @@ pub fn on_authorized(account_id: &str, now: u64) -> Result<(), String> {
 pub fn disconnect() -> Value {
     if let Some(a) = account() {
         let _ = host::forget(&a.id, REFRESH);
+        let _ = host::forget(&a.id, ACCESS);
     }
-    forget();
     save(&Saved::default());
     status()
 }
@@ -178,35 +165,33 @@ pub fn check(account: &Account) -> Result<String, String> {
     }
 }
 
-fn access_token() -> Result<String, String> {
-    let now = crate::now();
-    if let Some(token) = ACCESS.with(|a| a.borrow().as_ref().filter(|(_, exp)| *exp > now + 60_000).map(|(t, _)| t.clone())) {
-        return Ok(token);
-    }
-    let account = account().ok_or_else(|| t!("Ajoutez votre client Google dans Réglages › Extensions › Saisie de temps.", "Add your Google client in Settings › Extensions › Time sheet."))?;
-    if !signed_in(&account) {
-        return Err(t!("Google n’est pas connecté (Réglages › Connexion Google).", "Google is not connected (Settings › Google connection)."));
-    }
-    let (status, body) = token_request(&account, format!("grant_type=refresh_token&refresh_token={{{{{}.{REFRESH}}}}}", account.id))?;
+fn renew(account: &Account) -> Result<(), String> {
+    let (status, body) = token_request(account, format!("grant_type=refresh_token&refresh_token={{{{{}.{REFRESH}}}}}", account.id))?;
     if status == 400 && body["error"] == "invalid_grant" {
         let _ = host::forget(&account.id, REFRESH);
     }
     if status != 200 {
         return Err(token_error(&body));
     }
-    remember(&body, now).ok_or_else(|| t!("Google n’a pas donné de jeton d’accès.", "Google gave no access token."))
+    Ok(())
 }
 
 fn call(method: &str, url: &str, body: Option<&Value>) -> Result<Value, String> {
+    let account = account().ok_or_else(|| t!("Ajoutez votre client Google dans Réglages › Extensions › Saisie de temps.", "Add your Google client in Settings › Extensions › Time sheet."))?;
+    if !signed_in(&account) {
+        return Err(t!("Google n’est pas connecté (Réglages › Connexion Google).", "Google is not connected (Settings › Google connection)."));
+    }
+    if !has(&account, ACCESS) {
+        renew(&account)?;
+    }
     for attempt in 0..2 {
-        let token = access_token()?;
-        let mut headers = vec![("Authorization".to_string(), format!("Bearer {token}"))];
+        let mut headers = vec![("Authorization".to_string(), format!("Bearer {{{{{}.{ACCESS}}}}}", account.id))];
         if body.is_some() {
             headers.push(("Content-Type".into(), "application/json".into()));
         }
         let res = host::fetch(&Request { method: method.into(), url: url.into(), headers, body: body.map(Value::to_string) })?;
         if res.status == 401 && attempt == 0 {
-            forget();
+            renew(&account)?;
             continue;
         }
         let data: Value = serde_json::from_str(&res.body).unwrap_or_default();

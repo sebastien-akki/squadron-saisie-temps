@@ -1,13 +1,13 @@
 [package]
 name = "saisie-temps"
-version = "0.5.0"
+version = "0.6.0"
 edition = "2024"
 
 [lib]
 crate-type = ["cdylib", "rlib"]
 
 [dependencies]
-squadron_extension_api = { git = "https://github.com/akki-team/squadron", rev = "e352b99ebc85e29af7a6dc4ca941cf68131bfc16" }
+squadron_extension_api = { git = "https://github.com/akki-team/squadron-extensions" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 
