@@ -77,7 +77,8 @@ window.ST = (() => {
   const sum = (a) => a.reduce((x, y) => x + y, 0)
   const isJira = (s) => /^[A-Za-z]+-\d+$/.test((s || '').trim())
   const isPerson = (r) => /^[UW][A-Z0-9]{6,}$/.test(r)
-  const dayState = (total, date) => (total > 1 + 1e-9 ? 'over' : Math.abs(total - 1) < 1e-9 ? 'full' : date > today() ? 'future' : date === today() ? 'today' : 'under')
+  const dayState = (total, date) => (total > 1 + 1e-9 ? 'over' : Math.abs(total - 1) < 1e-9 ? 'full' : total > 1e-9 || date < today() ? 'under' : date === today() ? 'today' : 'future')
+  const dayTint = (total) => { const gap = Math.abs(total - 1); return `--p:${gap < 1e-9 ? 30 : Math.round(14 + 34 * Math.min(1, total > 1 ? gap * 2 : gap))}%` }
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c])
 
   const P = {
@@ -100,5 +101,5 @@ window.ST = (() => {
   const projectOptions = (projects, value, empty = t('Project…', 'Projet…'), skip) => `<option value="">${esc(empty)}</option>` + grouped(projects, skip).map(([c, l]) => `<optgroup label="${esc(c)}">${l.map((p) => `<option value="${esc(p.projectCode)}"${p.projectCode === value ? ' selected' : ''}>${esc(p.project)}</option>`).join('')}</optgroup>`).join('')
   const sortSubjects = (items) => [...items.filter((i) => !isJira(i.subject)).sort((a, b) => a.subject.localeCompare(b.subject, 'fr')), ...items.filter((i) => isJira(i.subject)).sort((a, b) => a.subject.localeCompare(b.subject, 'fr', { numeric: true }))]
 
-  return { call, onEvent, t, fr, onLang, iso, parse, mondayOf, weekDates, addWeeks, DAYS, DAYS_LONG, MONTHS, MONTHS_LONG, dayMonth, weekLabel, weekNumber, today, thisWeek, time, when, STEP, roundStep, num, hm, elapsed, parseDay, sum, isJira, isPerson, dayState, esc, icon, grouped, projectOptions, sortSubjects }
+  return { call, onEvent, t, fr, onLang, iso, parse, mondayOf, weekDates, addWeeks, DAYS, DAYS_LONG, MONTHS, MONTHS_LONG, dayMonth, weekLabel, weekNumber, today, thisWeek, time, when, STEP, roundStep, num, hm, elapsed, parseDay, sum, isJira, isPerson, dayState, dayTint, esc, icon, grouped, projectOptions, sortSubjects }
 })()

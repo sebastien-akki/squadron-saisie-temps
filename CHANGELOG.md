@@ -1,3 +1,9 @@
+## 0.8.0 · 2026-12-14
+
+- Each day's total is colored as soon as the day is started: copper below 1, darker the more is missing; green at 1; red above 1, darker the further above. The same colors show in the Month view.
+- The totals stand out more: day totals and the week total in the left column, the Σ column and the project subtotals of the week table, set apart from the cells you type in.
+- Loaded meetings come with a proposed project: the one you charged that same meeting to before, otherwise the client or project named in the title, or the participants' companies. When a client has several lines, its TMA line is preferred.
+
 ## 0.7.0 · 2026-12-14
 
 - In To charge, the days of an agent line can be changed before you add it, in hours or in days. The new cross dismisses a line: it comes back only when your agents spend time on it again.
