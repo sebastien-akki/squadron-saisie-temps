@@ -501,15 +501,35 @@ fn call(method: &str, args: &[Value], agent: Option<&Agent>) -> Result<Value, St
             let week = text(args, 0);
             let c = config();
             let days: [f64; 5] = arg(args, 3)?;
-            add_days(&week, &text(args, 1), &text(args, 2), days, c.min_step)?;
-            agents::applied(&week, &text(args, 1), &text(args, 2), days)?;
+            let taken: [f64; 5] = if args.len() > 4 { arg(args, 4)? } else { days };
+            if days.iter().any(|v| *v > 0.0) {
+                add_days(&week, &text(args, 1), &text(args, 2), days, c.min_step)?;
+            }
+            agents::applied(&week, &text(args, 1), &text(args, 2), taken)?;
             refresh();
             Value::Null
         }
         "calendar.week" => {
-            let monday = dates::parse(&text(args, 0)).ok_or(t!("Semaine invalide.", "Invalid week."))?;
+            let week = text(args, 0);
+            let monday = dates::parse(&week).ok_or(t!("Semaine invalide.", "Invalid week."))?;
             let from = (monday * 86_400_000 - offset() * 60_000).max(0) as u64;
-            to(&google::events(from, from + 5 * 86_400_000)?)
+            let done: Vec<String> = get(&format!("meetings:{week}")).unwrap_or_default();
+            to(&google::events(from, from + 5 * 86_400_000)?.into_iter().filter(|e| !done.iter().any(|id| e["id"] == id.as_str())).collect::<Vec<_>>())
+        }
+        "calendar.done" => {
+            let (week, id) = (text(args, 0), text(args, 1));
+            let days: [f64; 5] = arg(args, 4)?;
+            if days.iter().any(|v| *v > 0.0) {
+                add_days(&week, &text(args, 2), &text(args, 3), days, config().min_step)?;
+            }
+            let key = format!("meetings:{week}");
+            let mut done: Vec<String> = get(&key).unwrap_or_default();
+            if !done.contains(&id) {
+                done.push(id);
+                put(&key, &done)?;
+            }
+            refresh();
+            Value::Null
         }
         "agent.insert" => {
             let a = agent.ok_or(t!("Aucun agent à l’écran.", "No agent on screen."))?;

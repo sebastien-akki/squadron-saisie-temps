@@ -4,7 +4,7 @@ const todayIndex = () => Math.min(4, (new Date().getDay() + 6) % 7)
 const st = {
   view: 'week', week: thisWeek(), day: todayIndex(), projects: [], cfg: null, entries: [], timer: null, stale: false, staleAsked: 0, tProject: '', tSubject: '', timerHint: false,
   sel: new Set(), bulkProject: '', menu: null, status: null, undo: null, help: false, pendingFocus: '',
-  agents: null, meetings: null, meetingProject: {}, chargeErr: '', chargeBusy: '', quick: { project: '', subject: '', value: '' },
+  agents: null, sugEdit: {}, meetings: null, meetingProject: {}, chargeErr: '', chargeBusy: '', quick: { project: '', subject: '', value: '' },
   exp: null, weeks: [], month: (() => { const d = new Date(); return new Date(d.getFullYear(), d.getMonth(), 1) })(), monthEntries: []
 }
 const settings = window.ST.Settings(() => render())
@@ -21,6 +21,9 @@ const groups = () => {
   return [...g.keys()].sort((a, b) => !!a - !!b || name(a).localeCompare(name(b), 'fr')).map((k) => [k, sortSubjects(g.get(k))])
 }
 const ordered = () => groups().flatMap(([, l]) => l)
+const sugKey = (s) => `${s.projectCode}|${s.subject}`
+const sugDays = (s) => st.sugEdit[sugKey(s)] || s.days
+const meetDays = (m) => { const d = [0, 0, 0, 0, 0]; d[m.day] = m.value; return d }
 
 async function loadWeek() {
   const week = st.week
@@ -81,9 +84,13 @@ function dayList() {
 }
 function meetBox() {
   const m = st.meetings
-  const left = m ? m.filter((x) => !x.added).length : 0
-  const status = !m ? t('Your Google Calendar meetings of the week, to charge on the right.', 'Vos réunions Google Calendar de la semaine, à imputer à droite.') : m.length ? t(`${m.length} this week · ${left} to charge`, `${m.length} cette semaine · ${left} à imputer`) : t('No meeting this week.', 'Aucune réunion cette semaine.')
-  return `<section class="meet" aria-labelledby="meet-h"><h2 id="meet-h" class="up">${t('Meetings', 'Réunions')}</h2><p class="dim">${status}</p>${st.chargeErr ? `<p class="err" role="alert">${icon('alert', 12)} ${esc(st.chargeErr)}</p><button type="button" class="ghost sm" data-a="view:settings">${icon('options')}${t('Settings', 'Réglages')}</button>` : ''}${m ? '' : `<button type="button" class="sm wide" data-a="meet-load"${st.chargeBusy ? ' disabled' : ''}>${icon('calendar')}${st.chargeBusy ? t('Loading…', 'Chargement…') : t('Load my meetings', 'Charger mes réunions')}</button>`}</section>`
+  const ready = m ? m.filter((x) => st.meetingProject[x.id] && x.value).length : 0
+  const add = t('Add', 'Ajouter'), skip = t('Dismiss', 'Ignorer')
+  const status = !m ? t('Your Google Calendar meetings of the week, to charge here.', 'Vos réunions Google Calendar de la semaine, à imputer ici.') : m.length ? t(`${m.length} to charge`, `${m.length} à imputer`) : t('No meeting left to charge this week.', 'Plus aucune réunion à imputer cette semaine.')
+  const rows = (m || []).map((x) => `<li class="mrow"><div class="wh"><b>${esc(x.title)}</b></div><p class="dim">${DAYS[x.day]} ${x.start} · ${x.minutes} min</p>
+    <select data-meeting="${esc(x.id)}" aria-label="${t('Project of', 'Projet de')} ${esc(x.title)}">${projectOptions(st.projects, st.meetingProject[x.id] || '')}</select>
+    <div class="row"><input class="mono" data-mtime="${esc(x.id)}" data-focus="mt-${esc(x.id)}" value="${x.value ? num(x.value) : ''}" placeholder="·" inputmode="decimal" aria-label="${t('Time of', 'Temps de')} ${esc(x.title)}" title="${t('0.25, 1h30, 45min…', '0,25, 1h30, 45min…')}"/><button type="button" class="sm" data-a="meet-add:${esc(x.id)}"${st.meetingProject[x.id] && x.value ? '' : ' disabled'} aria-label="${add} ${esc(x.title)}">${icon('plus')}${add}</button><span class="grow"></span><button type="button" class="icon" data-a="meet-skip:${esc(x.id)}" aria-label="${skip} ${esc(x.title)}" title="${t('Dismiss: it will not be offered again', 'Ignorer : elle ne sera plus proposée')}">${icon('x')}</button></div></li>`).join('')
+  return `<section class="meet" aria-labelledby="meet-h"><div class="row"><h2 id="meet-h" class="up">${t('Meetings', 'Réunions')}</h2><span class="grow"></span>${ready > 1 ? `<button type="button" class="ghost sm" data-a="meet-all">${t(`Add all ${ready}`, `Tout ajouter (${ready})`)}</button>` : ''}</div><p class="dim">${status}</p>${st.chargeErr ? `<p class="err" role="alert">${icon('alert', 12)} ${esc(st.chargeErr)}</p><button type="button" class="ghost sm" data-a="view:settings">${icon('options')}${t('Settings', 'Réglages')}</button>` : ''}${m ? '' : `<button type="button" class="sm wide" data-a="meet-load"${st.chargeBusy ? ' disabled' : ''}>${icon('calendar')}${st.chargeBusy ? t('Loading…', 'Chargement…') : t('Load my meetings', 'Charger mes réunions')}</button>`}${rows ? `<ul class="mlist">${rows}</ul>` : ''}</section>`
 }
 function lineMenu() {
   const one = st.sel.size === 1 && st.entries.find((e) => st.sel.has(e.id))
@@ -136,19 +143,18 @@ function weekView() {
 }
 function charge() {
   const sug = (st.agents && st.agents.suggestions) || []
-  const meetings = (st.meetings || []).filter((m) => !m.added)
   const unmapped = (st.agents && st.agents.unmapped) || []
-  const n = sug.length + meetings.length
-  const ready = sug.length + meetings.filter((m) => st.meetingProject[m.id]).length
-  const cells = (days) => `<span class="mini">${days.map((v, i) => `<span class="${v ? 'on' : ''}" title="${DAYS[i]}">${v ? num(v) : '·'}</span>`).join('')}</span>`
-  const add = t('Add', 'Ajouter')
-  const item = (ic, title, mins, sub, days, btn, extra = '') => `<li class="wrow"><span class="tile">${icon(ic)}</span><div class="wt"><div class="wh"><b>${esc(title)}</b>${mins ? `<span>${mins} min</span>` : ''}</div><div class="wl"><span class="sub">${sub}</span><span class="mono">${num(sum(days))}</span>${btn}</div>${extra}</div>${cells(days)}</li>`
-  const rows = sug.map((s, i) => { const p = byCode(s.projectCode); return item('persona', s.subject, Math.round(s.minutes), esc(p ? p.project : s.projectCode), s.days, `<button type="button" class="sm" data-a="sug-add:${i}" aria-label="${add} ${esc(s.subject)}">${icon('plus')}${add}</button>`) }).join('')
-  const mrows = meetings.map((m) => item('calendar', m.title, m.minutes, `${DAYS[m.day]} ${m.start}`, m.days, `<button type="button" class="sm" data-a="meet-add:${esc(m.id)}"${st.meetingProject[m.id] ? '' : ' disabled'} aria-label="${add} ${esc(m.title)}">${icon('plus')}${add}</button>`, `<select data-meeting="${esc(m.id)}" aria-label="${t('Project of', 'Projet de')} ${esc(m.title)}">${projectOptions(st.projects, st.meetingProject[m.id] || '')}</select>`)).join('')
-  const un = unmapped.map((u) => `<li class="wrow quiet"><span class="tile">${icon('alert')}</span><div class="wt"><div class="wh"><b>${esc(u.name)}</b><span>${u.minutes} min</span></div><div class="wl"><span class="sub">${t('No timesheet project yet.', 'Pas encore de projet timesheet.')}</span><button type="button" class="ghost sm" data-a="map">${t('Map it', 'L’associer')}</button></div></div></li>`).join('')
+  const n = sug.length, ready = sug.filter((s) => sum(sugDays(s))).length
+  const add = t('Add', 'Ajouter'), skip = t('Dismiss', 'Ignorer')
+  const cells = (days, i) => `<span class="mini">${days.map((v, d) => `<input class="mono${v ? ' on' : ''}" data-sug="${i}:${d}" data-focus="sug-${i}-${d}" value="${v ? num(v) : ''}" placeholder="·" inputmode="decimal" aria-label="${DAYS[d]}" title="${DAYS[d]}"/>`).join('')}</span>`
+  const rows = sug.map((s, i) => {
+    const p = byCode(s.projectCode), days = sugDays(s)
+    return `<li class="wrow"><span class="tile">${icon('persona')}</span><div class="wt"><div class="wh"><b>${esc(s.subject)}</b><span>${Math.round(s.minutes)} min</span><button type="button" class="icon" data-a="sug-skip:${i}" aria-label="${skip} ${esc(s.subject)}" title="${t('Dismiss: it comes back only if your agents spend time on it again', 'Ignorer : elle ne revient que si vos agents y repassent du temps')}">${icon('x')}</button></div><div class="wl"><span class="sub">${esc(p ? p.project : s.projectCode)}</span><span class="mono">${num(sum(days))}</span><button type="button" class="sm" data-a="sug-add:${i}"${sum(days) ? '' : ' disabled'} aria-label="${add} ${esc(s.subject)}">${icon('plus')}${add}</button></div></div>${cells(days, i)}</li>`
+  }).join('')
+  const un = unmapped.map((u) => `<li class="wrow quiet"><span class="tile">${icon('alert')}</span><div class="wt"><div class="wh"><b>${esc(u.name)}</b><span>${u.minutes} min</span></div><div class="wl"><span class="sub">${t('No timesheet project yet.', 'Pas encore de projet timesheet.')}</span><button type="button" class="ghost sm" data-a="map">${t('Map it', 'L’associer')}</button></div></div></li>`).join('')
   return `<aside class="charge" aria-labelledby="tc"><section class="waitbox${n ? '' : ' idle'}"><header><h2 id="tc" class="up">${t('To charge', 'À imputer')}</h2>${n ? `<span class="count wait">${n}</span>` : ''}<span class="grow"></span>${ready > 1 ? `<button type="button" class="ghost sm" data-a="charge-all">${t(`Add all ${ready}`, `Tout ajouter (${ready})`)}</button>` : ''}</header>
-    <p class="dim lead">${t('Agents’ time, and the meetings you load on the left. Nothing is charged until you add it.', 'Temps des agents, et réunions chargées à gauche. Rien n’est imputé tant que vous ne l’ajoutez pas.')}</p>
-    ${rows || mrows || un ? `<ul class="wlist">${mrows}${rows}${un}</ul>` : `<p class="dim pad">${t('Nothing to charge this week.', 'Rien à imputer cette semaine.')}</p>`}</section></aside>`
+    <p class="dim lead">${t('Your agents’ time. Change the days before adding, or dismiss a line: it comes back only if they spend time on it again.', 'Le temps de vos agents. Modifiez les jours avant d’ajouter, ou ignorez une ligne : elle ne revient que si vos agents y repassent du temps.')}</p>
+    ${rows || un ? `<ul class="wlist">${rows}${un}</ul>` : `<p class="dim pad">${t('Nothing to charge this week.', 'Rien à imputer cette semaine.')}</p>`}</section></aside>`
 }
 
 function newExport() { return { week: st.week, google: null, ts: null, slack: null, jira: null, posted: {}, sel: {}, filter: 'all', pending: true, focus: '', confirm: '', busy: '', err: {} } }
@@ -317,8 +323,8 @@ async function act(a, el) {
       pickDay(+x)
       { const c = app.querySelector('[data-q="value"]'); if (c) c.focus() }
       return
-    case 'week': st.week = +x ? addWeeks(st.week, +x) : thisWeek(); st.meetings = null; st.status = null; if (st.view === 'export') loadExport(); if (st.view === 'import') imp.open(st.week); return loadWeek()
-    case 'goweek': st.week = x; if (y) st.view = y; st.meetings = null; if (st.view === 'export') loadExport(); return loadWeek()
+    case 'week': st.week = +x ? addWeeks(st.week, +x) : thisWeek(); st.meetings = null; st.sugEdit = {}; st.status = null; if (st.view === 'export') loadExport(); if (st.view === 'import') imp.open(st.week); return loadWeek()
+    case 'goweek': st.week = x; if (y) st.view = y; st.meetings = null; st.sugEdit = {}; if (st.view === 'export') loadExport(); return loadWeek()
     case 'help': st.help = !st.help; return render()
     case 'timer-stop': {
       const r = await call('timer.stop'); st.timer = null; st.stale = false
@@ -334,12 +340,12 @@ async function act(a, el) {
     case 'bulk-dup': { const src = st.entries.filter((e) => st.sel.has(e.id)); src.forEach((e) => newLine(e, +x)); const n = src.length, one = n === 1; say(+x ? t(one ? 'Line duplicated with its times.' : `${n} lines duplicated with their times.`, one ? 'Ligne dupliquée avec ses temps.' : `${n} lignes dupliquées avec leurs temps.`) : t(one ? 'Line duplicated with empty days.' : `${n} lines duplicated with empty days.`, one ? 'Ligne dupliquée, jours vides.' : `${n} lignes dupliquées, jours vides.`), 'ok'); st.sel.clear(); return render() }
     case 'bulk-move': { const list = st.entries.filter((e) => st.sel.has(e.id)); for (const e of list) { const before = { ...e }; e.projectCode = st.bulkProject; await call('entries.upsert', e, before) } const to = byCode(st.bulkProject).project, one = list.length === 1; say(t(one ? `Line moved to ${to}.` : `${list.length} lines moved to ${to}.`, one ? `Ligne déplacée vers ${to}.` : `${list.length} lignes déplacées vers ${to}.`), 'ok'); st.sel.clear(); st.bulkProject = ''; return render() }
     case 'bulk-del': return remove([...st.sel])
-    case 'sug-add': { const s = st.agents.suggestions[+x]; await call('squadron.apply', st.week, s.projectCode, s.subject, s.days); say(t(`${s.subject} added from your agents’ time.`, `${s.subject} ajouté depuis le temps de vos agents.`), 'ok'); return loadWeek() }
+    case 'sug-add': { const s = st.agents.suggestions[+x]; await call('squadron.apply', st.week, s.projectCode, s.subject, sugDays(s), s.days); delete st.sugEdit[sugKey(s)]; say(t(`${s.subject} added from your agents’ time.`, `${s.subject} ajouté depuis le temps de vos agents.`), 'ok'); return loadWeek() }
+    case 'sug-skip': { const s = st.agents.suggestions[+x]; await call('squadron.apply', st.week, s.projectCode, s.subject, [0, 0, 0, 0, 0], s.days); delete st.sugEdit[sugKey(s)]; say(t(`${s.subject} dismissed: it comes back only if your agents spend time on it again.`, `${s.subject} ignoré : il ne revient que si vos agents y repassent du temps.`), 'ok'); return loadWeek() }
     case 'charge-all': {
-      const sug = [...((st.agents && st.agents.suggestions) || [])], meet = (st.meetings || []).filter((m) => !m.added && st.meetingProject[m.id])
-      for (const s of sug) await call('squadron.apply', st.week, s.projectCode, s.subject, s.days)
-      for (const m of meet) { await call('entries.add', st.week, st.meetingProject[m.id], m.title, m.days); m.added = true }
-      say(t(`${[...sug.map((s) => s.subject), ...meet.map((m) => m.title)].join(', ')} added.`, `${[...sug.map((s) => s.subject), ...meet.map((m) => m.title)].join(', ')} ajouté(s).`), 'ok')
+      const sug = [...((st.agents && st.agents.suggestions) || [])].filter((s) => sum(sugDays(s)))
+      for (const s of sug) { await call('squadron.apply', st.week, s.projectCode, s.subject, sugDays(s), s.days); delete st.sugEdit[sugKey(s)] }
+      say(t(`${sug.map((s) => s.subject).join(', ')} added.`, `${sug.map((s) => s.subject).join(', ')} ajouté(s).`), 'ok')
       return loadWeek()
     }
     case 'map': st.view = 'settings'; if (!settings.S.cfg) await settings.load(); render(); { const s = app.querySelector('#set-agents'); if (s) s.scrollIntoView() } return
@@ -349,12 +355,21 @@ async function act(a, el) {
         const dates = weekDates(st.week)
         st.meetings = (await call('calendar.week', st.week)).filter((e) => e.start && e.start.dateTime && !(e.attendees || []).some((q) => q.self && q.responseStatus === 'declined')).map((e) => {
           const minutes = Math.round((new Date(e.end.dateTime) - new Date(e.start.dateTime)) / 60000), day = dates.indexOf(iso(new Date(e.start.dateTime)))
-          const days = [0, 0, 0, 0, 0]; days[day] = Math.max(step(), window.ST.roundStep(minutes / 60 / hpd(), step()))
-          return { id: e.id, title: e.summary || t('(no title)', '(sans titre)'), start: time(e.start.dateTime), minutes, day, days }
+          return { id: e.id, title: e.summary || t('(no title)', '(sans titre)'), start: time(e.start.dateTime), minutes, day, value: Math.max(step(), window.ST.roundStep(minutes / 60 / hpd(), step())) }
         }).filter((m) => m.day >= 0)
-      } catch (e) { st.chargeErr = /not connected|pas connecté/.test(e.message) ? t('Google is not connected: sign in from Settings.', 'Google n’est pas connecté : connectez-vous depuis Réglages.') : e.message }
-      st.chargeBusy = ''; if (st.meetings) st.view = 'week'; return render()
-    case 'meet-add': { const m = st.meetings.find((q) => q.id === a.slice(9)); await call('entries.add', st.week, st.meetingProject[m.id], m.title, m.days); m.added = true; say(t(`${m.title} added on ${DAYS[m.day]}.`, `${m.title} ajouté le ${DAYS[m.day]}.`), 'ok'); return loadWeek() }
+      } catch (e) { st.chargeErr = /not connected|pas connecté/.test(e.message) ? t('Google is not connected: sign in from Settings.', 'Google n’est pas connecté : connectez-vous depuis Réglages.') : e.message }
+      st.chargeBusy = ''; return render()
+    case 'meet-add': case 'meet-skip': case 'meet-all': {
+      const list = k === 'meet-all' ? st.meetings.filter((m) => st.meetingProject[m.id] && m.value) : st.meetings.filter((m) => m.id === a.slice(k.length + 1))
+      for (const m of list) {
+        if (k === 'meet-skip') await call('calendar.done', st.week, m.id, '', '', [0, 0, 0, 0, 0])
+        else await call('calendar.done', st.week, m.id, st.meetingProject[m.id], m.title, meetDays(m))
+        st.meetings = st.meetings.filter((q) => q !== m)
+      }
+      const names = list.map((m) => m.title).join(', ')
+      say(k === 'meet-skip' ? t(`${names} dismissed: it will not be offered again.`, `${names} ignorée : elle ne sera plus proposée.`) : t(`${names} added.`, `${names} ajouté(s).`), 'ok')
+      return loadWeek()
+    }
     case 'xf': st.exp.filter = x; return render()
     case 'xpending': st.exp.pending = !st.exp.pending; return render()
     case 'xfocus': st.exp.focus = a.slice(7); return render()
@@ -415,6 +430,8 @@ app.addEventListener('change', (ev) => {
   if ('dayPick' in el.dataset) return pickDay(+el.value)
   if (el.dataset.q) { st.quick[el.dataset.q] = el.value; return render() }
   if (el.dataset.meeting) { st.meetingProject[el.dataset.meeting] = el.value; return render() }
+  if (el.dataset.mtime) { const m = st.meetings.find((q) => q.id === el.dataset.mtime); m.value = parseDay(el.value, hpd(), step()); return setTimeout(render) }
+  if (el.dataset.sug) { const [i, d] = el.dataset.sug.split(':'); const s = st.agents.suggestions[+i]; const days = [...sugDays(s)]; days[+d] = parseDay(el.value, hpd(), step()); st.sugEdit[sugKey(s)] = days; return setTimeout(render) }
   if (el.dataset.bulk) { st.bulkProject = el.value; return render() }
   if ('ctxMove' in el.dataset) { st.bulkProject = el.value; return act('bulk-move').catch((e) => { say(e.message, 'err'); render() }) }
   if (el.dataset.rcpt) { const [d, r] = el.dataset.rcpt.split('|'); const l = st.exp.sel[d] || (st.exp.sel[d] = []); st.exp.sel[d] = el.checked ? [...l, r] : l.filter((q) => q !== r); return render() }

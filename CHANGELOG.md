@@ -1,3 +1,8 @@
+## 0.7.0 · 2026-12-14
+
+- In To charge, the days of an agent line can be changed before you add it, in hours or in days. The new cross dismisses a line: it comes back only when your agents spend time on it again.
+- Meetings stay in the Meetings box on the left once loaded: pick a project, change the time if needed, then Add, or dismiss with the cross. A meeting added or dismissed is not offered again for that week.
+
 ## 0.6.1 · 2026-12-11
 
 - The right-click menu on a line opens again when the week list or the left column is scrolled; before, it closed as soon as it opened.
