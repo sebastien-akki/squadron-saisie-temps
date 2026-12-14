@@ -1,3 +1,9 @@
+## 0.8.0 · 2026-12-14
+
+- Le total de chaque jour se colore dès que la journée est entamée : cuivre sous 1, plus foncé à mesure qu’il manque du temps ; vert à 1 ; rouge au-delà de 1, plus foncé à mesure qu’il dépasse. Les mêmes couleurs apparaissent dans la vue Mois.
+- Les totaux ressortent davantage : totaux des jours et de la semaine dans la colonne de gauche, colonne Σ et sous-totaux par projet du tableau de la semaine, bien séparés des cases de saisie.
+- Les réunions chargées arrivent avec un projet proposé : celui sur lequel vous avez déjà imputé cette même réunion, sinon le client ou le projet cité dans le libellé, ou la société des participants. Quand un client a plusieurs lignes, sa ligne TMA est privilégiée.
+
 ## 0.7.0 · 2026-12-14
 
 - Dans À imputer, les jours d’une ligne d’agent se modifient avant de l’ajouter, en heures ou en jours. La nouvelle croix ignore une ligne : elle ne revient que si vos agents y repassent du temps.

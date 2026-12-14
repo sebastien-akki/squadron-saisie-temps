@@ -9,6 +9,7 @@ mod dates;
 mod format;
 mod google;
 mod jira;
+mod meetings;
 mod model;
 mod sheets;
 mod slack;
@@ -514,7 +515,18 @@ fn call(method: &str, args: &[Value], agent: Option<&Agent>) -> Result<Value, St
             let monday = dates::parse(&week).ok_or(t!("Semaine invalide.", "Invalid week."))?;
             let from = (monday * 86_400_000 - offset() * 60_000).max(0) as u64;
             let done: Vec<String> = get(&format!("meetings:{week}")).unwrap_or_default();
-            to(&google::events(from, from + 5 * 86_400_000)?.into_iter().filter(|e| !done.iter().any(|id| e["id"] == id.as_str())).collect::<Vec<_>>())
+            let refs = referentiel().projects;
+            let y = year(&week);
+            let mut history = year_entries(&y.parse::<i32>().map(|n| (n - 1).to_string()).unwrap_or_default());
+            history.extend(year_entries(&y));
+            let mut events = google::events(from, from + 5 * 86_400_000)?;
+            events.retain(|e| !done.iter().any(|id| e["id"] == id.as_str()));
+            for e in &mut events {
+                if let Some((code, why)) = meetings::guess(e["summary"].as_str().unwrap_or_default(), &meetings::domains(e), &refs, &history) {
+                    e["guess"] = json!({ "projectCode": code, "why": why });
+                }
+            }
+            to(&events)
         }
         "calendar.done" => {
             let (week, id) = (text(args, 0), text(args, 1));
