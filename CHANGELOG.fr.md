@@ -1,3 +1,8 @@
+## 0.7.0 · 2026-12-14
+
+- Dans À imputer, les jours d’une ligne d’agent se modifient avant de l’ajouter, en heures ou en jours. La nouvelle croix ignore une ligne : elle ne revient que si vos agents y repassent du temps.
+- Une fois chargées, les réunions restent dans l’encart Réunions à gauche : choisissez un projet, ajustez le temps si besoin, puis Ajouter, ou ignorez-la avec la croix. Une réunion ajoutée ou ignorée n’est plus proposée pour cette semaine.
+
 ## 0.6.1 · 2026-12-11
 
 - Le menu du clic droit sur une ligne s’ouvre de nouveau quand la liste de la semaine ou la colonne de gauche est défilée ; avant, il se refermait aussitôt ouvert.
