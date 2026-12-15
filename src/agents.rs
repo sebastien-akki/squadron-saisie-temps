@@ -201,13 +201,16 @@ pub fn week(config: &AppConfig, week: &str, offset_minutes: i64) -> Result<Value
     let done = applied_all(week);
     let project_names: BTreeMap<String, String> = host::projects().map(|l| l.into_iter().map(|p| (p.id, p.name)).collect()).unwrap_or_default();
     let mut lines: BTreeMap<(String, String), ([f64; 5], f64, BTreeSet<String>)> = BTreeMap::new();
-    let mut unmapped: BTreeMap<String, f64> = BTreeMap::new();
+    let mut unmapped: BTreeMap<String, [f64; 5]> = BTreeMap::new();
     for (key, ms) in &shares {
         let mut parts = key.splitn(3, '|');
         let (code, subject, project) = (parts.next().unwrap_or_default(), parts.next().unwrap_or_default(), parts.next().unwrap_or_default());
         let minutes = ms.iter().sum::<f64>() / 60_000.0;
         if code.is_empty() {
-            *unmapped.entry(project.to_string()).or_default() += minutes;
+            let u = unmapped.entry(project.to_string()).or_insert([0.0; 5]);
+            for d in 0..5 {
+                u[d] += ms[d];
+            }
             continue;
         }
         let line = lines.entry((code.to_string(), subject.to_string())).or_insert(([0.0; 5], 0.0, BTreeSet::new()));
@@ -227,10 +230,17 @@ pub fn week(config: &AppConfig, week: &str, offset_minutes: i64) -> Result<Value
         .collect();
     let unmapped: Vec<Value> = unmapped
         .into_iter()
-        .filter(|(_, m)| *m >= 1.0)
-        .map(|(project, minutes)| json!({ "project": project, "name": project_names.get(&project).cloned().unwrap_or_default(), "minutes": minutes.round() }))
+        .filter_map(|(project, ms)| {
+            let rest = left(ms, done.get(&format!("|{project}")).copied().unwrap_or_default(), day_ms);
+            let minutes = rest.iter().sum::<f64>() / 60_000.0;
+            (minutes >= 1.0).then(|| json!({ "project": project, "name": project_names.get(&project).cloned().unwrap_or_default(), "minutes": minutes.round(), "days": rest.map(|v| v / day_ms) }))
+        })
         .collect();
     Ok(json!({ "suggestions": suggestions, "unmapped": unmapped }))
+}
+
+fn left(ms: [f64; 5], taken: [f64; 5], day_ms: f64) -> [f64; 5] {
+    std::array::from_fn(|d| (ms[d] - taken[d] * day_ms).max(0.0))
 }
 
 pub fn projects() -> Result<Value, String> {
@@ -276,6 +286,13 @@ mod tests {
         let list = [iv("a", at(1, 9.0), at(1, 10.0), 1), iv("a", at(5, 9.0), at(5, 10.0), 0), iv("a", at(7, 9.0), at(7, 10.0), 0)];
         let got = share(&list, |_| "X".into(), monday, 0, 5 * 60_000);
         assert_eq!(got["X"], [0.0, 5.0 * 60_000.0, 0.0, 0.0, H as f64]);
+    }
+
+    #[test]
+    fn a_dismissed_line_keeps_only_new_time() {
+        let day = 8.0 * H as f64;
+        assert_eq!(left([H as f64, 0.0, 0.0, 0.0, 0.0], [0.125, 0.0, 0.0, 0.0, 0.0], day), [0.0; 5]);
+        assert_eq!(left([1.5 * H as f64, 0.0, 0.0, 0.0, H as f64], [0.125, 0.0, 0.0, 0.0, 0.0], day), [0.5 * H as f64, 0.0, 0.0, 0.0, H as f64]);
     }
 
     #[test]

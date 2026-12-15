@@ -279,6 +279,8 @@ a { display: inline-flex; align-items: center; gap: 4px; height: 30px; font-size
 .meet .err { display: flex; align-items: flex-start; gap: 6px; }
 .meet > button.ghost { align-self: flex-start; }
 .meet > .row { flex-wrap: nowrap; min-height: 26px; }
+.two { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.mlist:not(:last-child) { margin-bottom: 0; }
 .mlist { display: flex; flex-direction: column; margin: 0 -12px -12px; padding: 0; list-style: none; }
 .mrow { display: flex; flex-direction: column; gap: 4px; padding: 10px 12px; border-top: 1px solid var(--border); }
 .mrow .wh { padding-top: 0; }

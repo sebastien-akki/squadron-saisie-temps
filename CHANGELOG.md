@@ -1,3 +1,8 @@
+## 0.9.0 · 2026-12-15
+
+- On the current week, Meetings offers two buttons: Today loads only today's meetings, Week loads the whole week. After Today, Whole week brings the rest of the week without losing the times you already changed.
+- In To charge, a line of a Squadron project with no timesheet project yet can be dismissed with its cross: it comes back only when your agents spend time on that project again, with only the new time.
+
 ## 0.8.0 · 2026-12-14
 
 - Each day's total is colored as soon as the day is started: copper below 1, darker the more is missing; green at 1; red above 1, darker the further above. The same colors show in the Month view.

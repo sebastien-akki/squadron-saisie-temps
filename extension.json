@@ -1,6 +1,6 @@
 {
   "id": "saisie-temps",
-  "version": "0.8.0",
+  "version": "0.9.0",
   "api": 1,
   "squadron": ">=0.86.0",
   "name": {

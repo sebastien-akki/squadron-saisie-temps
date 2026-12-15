@@ -1,3 +1,8 @@
+## 0.9.0 · 2026-12-15
+
+- Sur la semaine en cours, l’encart Réunions propose deux boutons : Aujourd’hui ne charge que les réunions du jour, Semaine charge toute la semaine. Après Aujourd’hui, Toute la semaine ajoute le reste de la semaine sans perdre les temps déjà modifiés.
+- Dans À imputer, la ligne d’un projet Squadron sans projet timesheet s’ignore avec sa croix : elle ne revient que si vos agents repassent du temps sur ce projet, avec seulement le nouveau temps.
+
 ## 0.8.0 · 2026-12-14
 
 - Le total de chaque jour se colore dès que la journée est entamée : cuivre sous 1, plus foncé à mesure qu’il manque du temps ; vert à 1 ; rouge au-delà de 1, plus foncé à mesure qu’il dépasse. Les mêmes couleurs apparaissent dans la vue Mois.
