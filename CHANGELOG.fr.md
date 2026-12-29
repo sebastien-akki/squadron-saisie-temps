@@ -1,3 +1,9 @@
+## 0.9.1 · 2026-12-29
+
+- Un seul clic suffit de nouveau : après une saisie dans un champ, le premier clic sur un bouton, une case à cocher, une liste ou un autre champ était perdu.
+- Dans Réglages, un champ ne perd plus le curseur après le premier caractère.
+- Ce que vous tapez dans une case n’est plus effacé quand le panneau s’actualise au même moment.
+
 ## 0.9.0 · 2026-12-15
 
 - Sur la semaine en cours, l’encart Réunions propose deux boutons : Aujourd’hui ne charge que les réunions du jour, Semaine charge toute la semaine. Après Aujourd’hui, Toute la semaine ajoute le reste de la semaine sans perdre les temps déjà modifiés.

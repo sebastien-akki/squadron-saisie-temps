@@ -43,15 +43,40 @@ async function loadWeeks() {
   render()
 }
 
+// Patched in place, never rebuilt: a change event renders between mousedown and mouseup, and a replaced button never gets its click
+const keyOf = (n) => (n.dataset ? n.id || n.dataset.id || n.dataset.focus || n.dataset.a || n.dataset.s || '' : '')
+const same = (a, b) => a.nodeName === b.nodeName && keyOf(a) === keyOf(b)
+function patch(from, to) {
+  let at = from.firstChild
+  const dropUntil = (end) => { while (at !== end) { const gone = at; at = at.nextSibling; gone.remove() } }
+  for (const want of [...to.childNodes]) {
+    let have = at
+    while (have && !same(have, want)) have = have.nextSibling
+    if (!have) { from.insertBefore(want, at); continue }
+    if (have !== at && want.nextSibling && same(at, want.nextSibling)) from.insertBefore(have, at)
+    else { dropUntil(have); at = have.nextSibling }
+    if (have.nodeType !== 1) { if (have.data !== want.data) have.data = want.data; continue }
+    const typing = have === document.activeElement && 'defaultValue' in have && have.defaultValue === want.defaultValue
+    for (const { name } of [...have.attributes]) if (!want.hasAttribute(name)) have.removeAttribute(name)
+    for (const { name, value } of want.attributes) if (have.getAttribute(name) !== value) have.setAttribute(name, value)
+    patch(have, want)
+    if (!/^(INPUT|SELECT|TEXTAREA)$/.test(have.tagName)) continue
+    if (have.checked !== want.checked) have.checked = want.checked
+    if (!typing && have.value !== want.value) have.value = want.value
+  }
+  dropUntil(null)
+}
 function render() {
   const key = st.pendingFocus || (document.activeElement && document.activeElement.dataset ? document.activeElement.dataset.focus : '')
   st.pendingFocus = ''
   const keep = ['.side', '.main', '.pane', '.charge', '.xscroll', '.set-body'].map((q) => [q, (app.querySelector(q) || {}).scrollTop || 0])
-  app.innerHTML = `${toolbar()}${st.help ? help() : ''}<div class="body"><aside class="side" aria-label="${t('Timer and days', 'Chrono et jours')}">${nowCard()}${dayList()}${meetBox()}</aside><div class="main" id="main">${body()}</div></div>${bottom()}${st.menu && st.view === 'week' && st.sel.size ? lineMenu() : ''}`
+  const next = document.createElement('template')
+  next.innerHTML = `${toolbar()}${st.help ? help() : ''}<div class="body"><aside class="side" aria-label="${t('Timer and days', 'Chrono et jours')}">${nowCard()}${dayList()}${meetBox()}</aside><div class="main" id="main">${body()}</div></div>${bottom()}${st.menu && st.view === 'week' && st.sel.size ? lineMenu() : ''}`
+  patch(app, next.content)
   keep.forEach(([q, y]) => { const el = app.querySelector(q); if (el) el.scrollTop = y })
   const m = app.querySelector('.ctx')
   if (m) { const b = m.getBoundingClientRect(); m.style.left = `${Math.max(4, Math.min(b.left, innerWidth - b.width - 4))}px`; m.style.top = `${Math.max(4, Math.min(b.top, innerHeight - b.height - 4))}px` }
-  if (key) { const el = app.querySelector(`[data-focus="${key}"]`); if (el) el.focus() }
+  if (key) { const el = app.querySelector(`[data-focus="${key}"]`); if (el && el !== document.activeElement) el.focus() }
 }
 function toolbar() {
   const seg = (id, label, badge = '') => `<button type="button" role="tab" aria-selected="${st.view === id}" data-a="view:${id}">${label}${badge}</button>`
@@ -89,7 +114,7 @@ function meetBox() {
   const ti = weekDates(st.week).indexOf(today()), day = m && st.meetDay
   const status = !m ? (ti < 0 ? t('Your Google Calendar meetings of the week, to charge here.', 'Vos réunions Google Calendar de la semaine, à imputer ici.') : t('Your Google Calendar meetings, to charge here.', 'Vos réunions Google Calendar, à imputer ici.')) : m.length ? (day ? t(`${m.length} to charge today`, `${m.length} à imputer aujourd’hui`) : t(`${m.length} to charge`, `${m.length} à imputer`)) : day ? t('No meeting left to charge today.', 'Plus aucune réunion à imputer aujourd’hui.') : t('No meeting left to charge this week.', 'Plus aucune réunion à imputer cette semaine.')
   const load = (x, label, cls = '') => `<button type="button" class="sm wide${cls}" data-a="meet-load${x ? `:${x}` : ''}"${st.chargeBusy ? ' disabled' : ''}>${x !== 'week' ? icon('calendar') : ''}${st.chargeBusy === (x || 'week') ? t('Loading…', 'Chargement…') : label}</button>`
-  const rows = (m || []).map((x) => `<li class="mrow"><div class="wh"><b>${esc(x.title)}</b></div><p class="dim">${DAYS[x.day]} ${x.start} · ${x.minutes} min</p>
+  const rows = (m || []).map((x) => `<li class="mrow" data-id="${esc(x.id)}"><div class="wh"><b>${esc(x.title)}</b></div><p class="dim">${DAYS[x.day]} ${x.start} · ${x.minutes} min</p>
     <select data-meeting="${esc(x.id)}" aria-label="${t('Project of', 'Projet de')} ${esc(x.title)}">${projectOptions(st.projects, st.meetingProject[x.id] || '')}</select>${x.guess && st.meetingProject[x.id] === x.guess.projectCode ? `<p class="dim guess">${{ history: t('Proposed: charged there before', 'Proposé : déjà imputée sur ce projet'), title: t('Proposed from the title', 'Proposé d’après le libellé'), attendees: t('Proposed from the participants', 'Proposé d’après les participants') }[x.guess.why]}</p>` : ''}
     <div class="row"><input class="mono" data-mtime="${esc(x.id)}" data-focus="mt-${esc(x.id)}" value="${x.value ? num(x.value) : ''}" placeholder="·" inputmode="decimal" aria-label="${t('Time of', 'Temps de')} ${esc(x.title)}" title="${t('0.25, 1h30, 45min…', '0,25, 1h30, 45min…')}"/><button type="button" class="sm" data-a="meet-add:${esc(x.id)}"${st.meetingProject[x.id] && x.value ? '' : ' disabled'} aria-label="${add} ${esc(x.title)}">${icon('plus')}${add}</button><span class="grow"></span><button type="button" class="icon" data-a="meet-skip:${esc(x.id)}" aria-label="${skip} ${esc(x.title)}" title="${t('Dismiss: it will not be offered again', 'Ignorer : elle ne sera plus proposée')}">${icon('x')}</button></div></li>`).join('')
   return `<section class="meet" aria-labelledby="meet-h"><div class="row"><h2 id="meet-h" class="up">${t('Meetings', 'Réunions')}</h2><span class="grow"></span>${ready > 1 ? `<button type="button" class="ghost sm" data-a="meet-all">${t(`Add all ${ready}`, `Tout ajouter (${ready})`)}</button>` : ''}</div><p class="dim">${status}</p>${st.chargeErr ? `<p class="err" role="alert">${icon('alert', 12)} ${esc(st.chargeErr)}</p><button type="button" class="ghost sm" data-a="view:settings">${icon('options')}${t('Settings', 'Réglages')}</button>` : ''}${m ? '' : ti < 0 ? load('', t('Load my meetings', 'Charger mes réunions')) : `<div class="two">${load('day', t('Today', 'Aujourd’hui'))}${load('week', t('Week', 'Semaine'))}</div>`}${rows ? `<ul class="mlist">${rows}</ul>` : ''}${day ? load('week', t('Whole week', 'Toute la semaine'), ' ghost') : ''}</section>`
@@ -151,9 +176,9 @@ function charge() {
   const cells = (days, i) => `<span class="mini">${days.map((v, d) => `<input class="mono${v ? ' on' : ''}" data-sug="${i}:${d}" data-focus="sug-${i}-${d}" value="${v ? num(v) : ''}" placeholder="·" inputmode="decimal" aria-label="${DAYS[d]}" title="${DAYS[d]}"/>`).join('')}</span>`
   const rows = sug.map((s, i) => {
     const p = byCode(s.projectCode), days = sugDays(s)
-    return `<li class="wrow"><span class="tile">${icon('persona')}</span><div class="wt"><div class="wh"><b>${esc(s.subject)}</b><span>${Math.round(s.minutes)} min</span><button type="button" class="icon" data-a="sug-skip:${i}" aria-label="${skip} ${esc(s.subject)}" title="${t('Dismiss: it comes back only if your agents spend time on it again', 'Ignorer : elle ne revient que si vos agents y repassent du temps')}">${icon('x')}</button></div><div class="wl"><span class="sub">${esc(p ? p.project : s.projectCode)}</span><span class="mono">${num(sum(days))}</span><button type="button" class="sm" data-a="sug-add:${i}"${sum(days) ? '' : ' disabled'} aria-label="${add} ${esc(s.subject)}">${icon('plus')}${add}</button></div></div>${cells(days, i)}</li>`
+    return `<li class="wrow" data-id="${esc(sugKey(s))}"><span class="tile">${icon('persona')}</span><div class="wt"><div class="wh"><b>${esc(s.subject)}</b><span>${Math.round(s.minutes)} min</span><button type="button" class="icon" data-a="sug-skip:${i}" aria-label="${skip} ${esc(s.subject)}" title="${t('Dismiss: it comes back only if your agents spend time on it again', 'Ignorer : elle ne revient que si vos agents y repassent du temps')}">${icon('x')}</button></div><div class="wl"><span class="sub">${esc(p ? p.project : s.projectCode)}</span><span class="mono">${num(sum(days))}</span><button type="button" class="sm" data-a="sug-add:${i}"${sum(days) ? '' : ' disabled'} aria-label="${add} ${esc(s.subject)}">${icon('plus')}${add}</button></div></div>${cells(days, i)}</li>`
   }).join('')
-  const un = unmapped.map((u, i) => `<li class="wrow quiet"><span class="tile">${icon('alert')}</span><div class="wt"><div class="wh"><b>${esc(u.name)}</b><span>${u.minutes} min</span><button type="button" class="icon" data-a="un-skip:${i}" aria-label="${skip} ${esc(u.name)}" title="${t('Dismiss: it comes back only if your agents spend time on it again', 'Ignorer : elle ne revient que si vos agents y repassent du temps')}">${icon('x')}</button></div><div class="wl"><span class="sub">${t('No timesheet project yet.', 'Pas encore de projet timesheet.')}</span><button type="button" class="ghost sm" data-a="map">${t('Map it', 'L’associer')}</button></div></div></li>`).join('')
+  const un = unmapped.map((u, i) => `<li class="wrow quiet" data-id="${esc(u.project)}"><span class="tile">${icon('alert')}</span><div class="wt"><div class="wh"><b>${esc(u.name)}</b><span>${u.minutes} min</span><button type="button" class="icon" data-a="un-skip:${i}" aria-label="${skip} ${esc(u.name)}" title="${t('Dismiss: it comes back only if your agents spend time on it again', 'Ignorer : elle ne revient que si vos agents y repassent du temps')}">${icon('x')}</button></div><div class="wl"><span class="sub">${t('No timesheet project yet.', 'Pas encore de projet timesheet.')}</span><button type="button" class="ghost sm" data-a="map">${t('Map it', 'L’associer')}</button></div></div></li>`).join('')
   return `<aside class="charge" aria-labelledby="tc"><section class="waitbox${n ? '' : ' idle'}"><header><h2 id="tc" class="up">${t('To charge', 'À imputer')}</h2>${n ? `<span class="count wait">${n}</span>` : ''}<span class="grow"></span>${ready > 1 ? `<button type="button" class="ghost sm" data-a="charge-all">${t(`Add all ${ready}`, `Tout ajouter (${ready})`)}</button>` : ''}</header>
     <p class="dim lead">${t('Your agents’ time. Change the days before adding, or dismiss a line: it comes back only if they spend time on it again.', 'Le temps de vos agents. Modifiez les jours avant d’ajouter, ou ignorez une ligne : elle ne revient que si vos agents y repassent du temps.')}</p>
     ${rows || un ? `<ul class="wlist">${rows}${un}</ul>` : `<p class="dim pad">${t('Nothing to charge this week.', 'Rien à imputer cette semaine.')}</p>`}</section></aside>`
@@ -277,15 +302,18 @@ async function commit(el, then) {
   const f = el.dataset.field
   if (f === 'day') {
     const i = +el.dataset.day, v = parseDay(el.value, hpd(), step())
-    if (v === e.days[i]) { if (then) st.pendingFocus = then; return render() }
+    el.value = v ? num(v) : ''
+    if (v === e.days[i]) { if (then) { st.pendingFocus = then; el.select(); render() } return }
     e.days[i] = v
   } else {
     const v = el.value.trim()
     if ((e[f] || '') === v) { if (then) { st.pendingFocus = then; render() } return }
     e[f] = v || undefined
   }
-  if (then) st.pendingFocus = then
-  render()
+  if (then) { st.pendingFocus = then; el.select(); render() }
+  // A renamed line changes place: not while the mouse is pressed, or the click lands on its neighbour
+  else if (app.matches(':active')) app.addEventListener('pointerup', () => setTimeout(render), { once: true })
+  else setTimeout(render)
   try { Object.assign(e, await call('entries.upsert', e, before)) } catch (err) { say(err.message, 'err'); render() }
 }
 function newLine(src, keep) {
@@ -445,14 +473,14 @@ app.addEventListener('change', (ev) => {
     else el.checked ? st.sel.add(el.dataset.sel) : st.sel.delete(el.dataset.sel)
     return render()
   }
-  if (el.dataset.line) return setTimeout(() => commit(el))
+  if (el.dataset.line) return commit(el)
   if (st.view === 'settings') settings.onInput(el)
 })
 app.addEventListener('input', (ev) => {
   const el = ev.target
   if (el.dataset.bind) st[el.dataset.bind] = el.value
   if (el.dataset.q) { const was = !!(st.quick.project && st.quick.subject && st.quick.value); st.quick[el.dataset.q] = el.value; const now = !!(st.quick.project && st.quick.subject && st.quick.value); if (was !== now) { const btn = app.querySelector('.quick button[type=submit]'); if (btn) btn.disabled = !now } }
-  if (st.view === 'settings' && el.tagName !== 'SELECT' && el.type !== 'checkbox' && el.type !== 'file') { const was = settings.dirty(); settings.onInput(el); if (!was) render() }
+  if (st.view === 'settings' && el.tagName !== 'SELECT' && el.type !== 'checkbox' && el.type !== 'file') { settings.onInput(el); const bar = app.querySelector('.set-save'); if (bar) bar.innerHTML = settings.saveBar() }
 })
 app.addEventListener('contextmenu', (ev) => {
   const tr = st.view === 'week' && ev.target.closest('tr.ln')
