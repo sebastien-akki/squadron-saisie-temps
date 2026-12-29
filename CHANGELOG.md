@@ -1,3 +1,9 @@
+## 0.9.1 · 2026-12-29
+
+- One click is enough again: after typing in a field, the first click on a button, a checkbox, a list or another field was lost.
+- In Settings, a field no longer loses the cursor after the first character.
+- What you are typing in a cell is no longer erased when the panel refreshes at the same moment.
+
 ## 0.9.0 · 2026-12-15
 
 - On the current week, Meetings offers two buttons: Today loads only today's meetings, Week loads the whole week. After Today, Whole week brings the rest of the week without losing the times you already changed.

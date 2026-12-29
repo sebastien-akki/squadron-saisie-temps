@@ -44,6 +44,7 @@ Everything else (entries, settings, the agents' activity of the last 6 weeks) is
 ```sh
 rustup target add wasm32-wasip2
 cargo test
+python3 tests/clicks.py
 cargo build --release --target wasm32-wasip2
 ```
 
